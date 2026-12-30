@@ -79,6 +79,11 @@ async function jget(url, ms = 20000){
   if(!r.ok || !j || j.error) throw new NetError("api", (j && j.reason) || "El servicio de datos respondió con error "+r.status+".");
   return j;
 }
+/* Fuente principal: el archivo propio con datos de NOAA (tools/noaa.py), de uso libre también comercial.
+   Open-Meteo queda de respaldo y para la capa de corriente. Su plan gratuito es SÓLO para uso no comercial:
+   si la app va a generar ingresos, pon OPEN_METEO en false (o contrata su plan). */
+const OPEN_METEO = true;
+const NOAA_URL = "https://raw.githubusercontent.com/cristian-rj/marea-pa/datos/panama.json";
 const API = {
   marine:"https://marine-api.open-meteo.com/v1/marine",
   weather:"https://api.open-meteo.com/v1/forecast",
@@ -87,11 +92,13 @@ const API = {
 const coordsParam = pts => ({latitude:pts.map(p => p.lat.toFixed(4)).join(","), longitude:pts.map(p => p.lon.toFixed(4)).join(",")});
 const asArray = j => Array.isArray(j) ? j : [j];
 function fetchMarine(pts){
+  if(!OPEN_METEO) return Promise.reject(new NetError("red", "El pronóstico no está disponible ahora mismo."));
   return jget(API.marine+"?"+new URLSearchParams({...coordsParam(pts),
     hourly:"sea_level_height_msl,wave_height,wave_period,wave_direction,sea_surface_temperature,ocean_current_velocity",
     timezone:TZ, past_days:"1", forecast_days:String(DAYS), cell_selection:"sea"})).then(asArray);
 }
 function fetchWeather(pts){
+  if(!OPEN_METEO) return Promise.reject(new NetError("red", "El pronóstico no está disponible ahora mismo."));
   return jget(API.weather+"?"+new URLSearchParams({...coordsParam(pts),
     hourly:"temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
     daily:"sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max",
@@ -99,13 +106,32 @@ function fetchWeather(pts){
 }
 const geocode = name => jget(API.geo+"?"+new URLSearchParams({name, count:"10", language:"es", format:"json"}));
 
+/* Archivo de NOAA: uno para todo el país. En memoria, luego en caché, y la red cada 2 h como mucho */
+const NOAA = {D:null, at:0, failed:0, load:null};
+function loadNoaa(){
+  if(NOAA.D && Date.now()-NOAA.at < 2*HOUR) return Promise.resolve(NOAA.D);
+  return NOAA.load || (NOAA.load = (async () => {
+    const ok = D => D && D.end > Date.now()+2*24*HOUR;               // debe cubrir al menos dos días más
+    const c = NOAA.D ? {doc:NOAA.D.doc, at:NOAA.at} : await DB.get("cache", "noaa");
+    let D = NOAA.D || noaaOpen(c && c.doc);
+    if(!(c && D && Date.now()-c.at < 2*HOUR) && Date.now()-NOAA.failed > 5*60000){
+      try{ const N = noaaOpen(await jget(NOAA_URL, 25000)); if(!ok(N)) throw 0; D = N; NOAA.at = Date.now(); DB.put("cache", {id:"noaa", at:NOAA.at, doc:N.doc}); }
+      catch(e){ NOAA.failed = Date.now(); }
+    }else if(c) NOAA.at = c.at;
+    return NOAA.D = ok(D) ? D : null;
+  })().finally(() => { NOAA.load = null; }));
+}
+
 /* Pronóstico por punto, con caché de 1 h y copia para uso sin conexión.
    Varias coordenadas viajan en una sola petición. */
 const FRESH = HOUR, STALE = 4*24*HOUR;
 const pointKey = p => "p:"+p.lat.toFixed(3)+","+p.lon.toFixed(3);
 async function loadPoints(pts){
-  const out = new Array(pts.length), miss = [];
+  const out = new Array(pts.length), miss = [], inland = new Set(), now = nowPA(), D = await loadNoaa();
   await Promise.all(pts.map(async (p,i) => {
+    const own = D && noaaPoint(D, p.lat, p.lon, now);
+    if(own === false){ inland.add(i); return; }                       // tierra adentro
+    if(own){ const old = Date.now()-D.run > 20*HOUR; out[i] = {...own, src:"noaa", run:D.run, at:old ? D.run : Date.now(), stale:old}; return; }
     const c = await DB.get("cache", pointKey(p));
     if(c && Date.now()-c.at < FRESH) out[i] = c; else miss.push({p, i, old:c});
   }));
@@ -119,11 +145,14 @@ async function loadPoints(pts){
       usable.forEach(x => { out[x.i] = {...x.old, stale:true}; });
     }
   }
-  const now = nowPA();
   return out.map((r,i) => {
-    if(!r) return null;
+    if(!r || inland.has(i)) return null;
+    const st = r.station || tideStation(pts[i].lat, pts[i].lon);
+    if(!r.station && st && r.marine.hourly.sea_level_height_msl.some(v => v != null)){   // la marea propia manda también sobre Open-Meteo
+      const h = r.marine.hourly; r = {...r, marine:{...r.marine, hourly:{...h, sea_level_height_msl:tideSeries(st, paToUTC(parseLocal(h.time[0])), h.time.length)}}};
+    }
     const F = buildForecast({lat:pts[i].lat, lon:pts[i].lon, marine:r.marine, wx:r.wx, now});
-    if(F){ F.at = r.at; F.stale = !!r.stale; F.name = pts[i].n; }
+    if(F){ F.at = r.at; F.stale = !!r.stale; F.src = r.src || "open-meteo"; F.run = r.run || null; F.station = st; F.name = pts[i].n; }
     return F;
   });
 }

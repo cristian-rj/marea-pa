@@ -13,11 +13,12 @@ const LAYERS = {
            ramp:[[0,14,28,66],[.6,32,54,120],[1.2,64,88,178],[2,124,138,226],[3,190,194,250],[4.5,244,244,255]], ticks:[0,1,2,3,4]},
   sst:    {label:"Temp. del agua", ic:"temp", src:"sea", v:"sea_surface_temperature", unit:()=>U.tempU(), fmt:v=>U.tempV(v).toFixed(PREFS.temp==="f"?0:1),
            ramp:[[20,52,16,38],[23,110,32,44],[25.5,170,58,40],[27.5,218,104,40],[29,246,166,62],[31.5,255,236,170]], ticks:[20,23,26,29,31]},
-  current:{label:"Corriente", ic:"current", src:"sea", v:"ocean_current_velocity", dir:"ocean_current_direction", from:false, flow:9, unit:()=>U.windU(), fmt:v=>U.windV(v).toFixed(1),
+  current:{label:"Corriente", ic:"current", src:"cur", v:"ocean_current_velocity", dir:"ocean_current_direction", from:false, flow:9, unit:()=>U.windU(), fmt:v=>U.windV(v).toFixed(1),
            ramp:[[0,8,40,46],[.6,12,74,66],[1.5,28,120,88],[3,82,176,110],[5,168,224,138],[8,240,252,206]], ticks:[0,1,3,5,8]},
   rain:   {label:"Lluvia", ic:"rain", src:"wx", v:"precipitation", unit:()=>"mm/h", fmt:v=>v.toFixed(1), clear:.1,
            ramp:[[0,14,52,92],[1,24,92,150],[3,52,138,206],[8,120,188,240],[20,214,238,255]], ticks:[0,1,3,8,20]}
 };
+if(!OPEN_METEO) delete LAYERS.current;               // NOAA no publica la corriente superficial en un formato ligero
 const GRID = {lat0:6.4, lat1:10.6, lon0:-83.6, lon1:-76.8, step:.6};
 GRID.nx = Math.floor((GRID.lon1-GRID.lon0)/GRID.step+1.0001); GRID.ny = Math.floor((GRID.lat1-GRID.lat0)/GRID.step+1.0001);
 GRID.lon1 = GRID.lon0+(GRID.nx-1)*GRID.step; GRID.lat1 = GRID.lat0+(GRID.ny-1)*GRID.step;
@@ -31,20 +32,24 @@ function rampColor(ramp, v){
   return ramp[ramp.length-1].slice(1);
 }
 
+const OM_GRID = {...GRID};                           // malla de las consultas a Open-Meteo; la de NOAA viene en su archivo
+
 /* ---------- Datos de la malla (≈25 km útiles, 4 días por hora) ---------- */
 const gridLoads = {};
 function loadGrid(src){
   return gridLoads[src] || (gridLoads[src] = (async () => {
-    const id = "g:"+src, old = await DB.get("cache", id);
+    if(src !== "cur"){ const D = await loadNoaa(); if(D) return noaaGrid(D, src, nowPA()); }
+    if(!OPEN_METEO) throw new NetError("red", "El pronóstico no está disponible ahora mismo.");
+    const id = "g2:"+src, old = await DB.get("cache", id);
     if(old && Date.now()-old.at < 3*HOUR) return old;
     const pts = [];
-    for(let j=0;j<GRID.ny;j++) for(let i=0;i<GRID.nx;i++) pts.push({lat:GRID.lat0+j*GRID.step, lon:GRID.lon0+i*GRID.step});
+    for(let j=0;j<OM_GRID.ny;j++) for(let i=0;i<OM_GRID.nx;i++) pts.push({lat:OM_GRID.lat0+j*OM_GRID.step, lon:OM_GRID.lon0+i*OM_GRID.step});
     const vars = src === "wx" ? ["wind_speed_10m","wind_direction_10m","precipitation"]
-      : ["wave_height","wave_direction","sea_surface_temperature","ocean_current_velocity","ocean_current_direction"];
+      : src === "cur" ? ["ocean_current_velocity","ocean_current_direction"] : ["wave_height","wave_direction","sea_surface_temperature"];
     try{
       const r = asArray(await jget((src==="wx"?API.weather:API.marine)+"?"+new URLSearchParams({...coordsParam(pts), hourly:vars.join(","),
-        timezone:TZ, forecast_days:"4", ...(src==="sea" ? {cell_selection:"sea"} : {})}), 40000));
-      const g = {id, at:Date.now(), time:r[0].hourly.time, v:{}};
+        timezone:TZ, forecast_days:"4", ...(src!=="wx" ? {cell_selection:"sea"} : {})}), 40000));
+      const g = {id, at:Date.now(), grid:OM_GRID, time:r[0].hourly.time, v:{}};
       for(const k of vars) g.v[k] = r.map(p => p.hourly[k] || []);
       DB.put("cache", g);
       return g;
@@ -157,7 +162,7 @@ function defineLayers(){
       }
       x.stroke(); this._mask();
     },
-    _mask(){ if(this._def.src !== "sea") return; const x = this._x; x.globalCompositeOperation = "destination-out"; x.fillStyle = "#000"; x.fill(this._land); x.globalCompositeOperation = "source-over"; },
+    _mask(){ if(this._def.src === "wx") return; const x = this._x; x.globalCompositeOperation = "destination-out"; x.fillStyle = "#000"; x.fill(this._land); x.globalCompositeOperation = "source-over"; },
     _arrows(){                                                                       // alternativa sin movimiento
       if(!this._fr) return; const x = this._x, b = this._b; x.strokeStyle = "rgba(240,255,252,.75)"; x.lineWidth = 1.4;
       for(let py=30;py<b.H;py+=54) for(let px=30;px<b.W;px+=54){ const [u,v] = this._vec(px,py), m = Math.hypot(u,v); if(!m) continue;
@@ -243,7 +248,7 @@ async function setLayer(k){
   if(!k || !WXMAP.ok) return null;
   const def = LAYERS[k], g = await loadGrid(def.src);
   if(WXMAP.want !== k) return null;                                   // cambió de capa mientras cargaba
-  WXMAP.layer = k; WXMAP.g = g;
+  WXMAP.layer = k; WXMAP.g = g; Object.assign(GRID, g.grid);
   WXMAP.heat = new HeatLayer("", [[GRID.lat0,GRID.lon0],[GRID.lat1,GRID.lon1]], {pane:"heat", opacity:.8, interactive:false}).addTo(WXMAP.map);
   if(def.dir) WXMAP.flow = new FlowLayer().addTo(WXMAP.map);
   const now = nowPA(), t = (now-parseLocal(g.time[0]))/HOUR;

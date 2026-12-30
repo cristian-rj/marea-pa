@@ -103,7 +103,7 @@ async function selectPoint(lat, lon, name, opts = {}){
   panel.innerHTML = `<div class="ph"><h1>${esc(name || lat.toFixed(4)+", "+lon.toFixed(4))}</h1><p class="where">Leyendo marea y clima…</p></div><div class="pb">${skeleton(6)}</div>`;
   let f;
   try{ [f] = await loadPoints([{lat, lon, n:name}]); }
-  catch(e){ if(my === reqId) panel.innerHTML = `<div class="ph"><h1>${esc(name || "Punto elegido")}</h1></div><div class="pb">${errBox(e,"point")}</div>`; return; }
+  catch(e){ if(my === reqId) panel.innerHTML = `<div class="ph"><h1>${esc(name || "Punto elegido")}</h1></div><div class="pb">${errBox(e,"point")}${tideStation(lat,lon) ? `<p class="mini">La marea sí la tengo: se calcula en tu teléfono, sin internet.</p><button class="btn wide" data-tides>${icon("cal")} Tabla de mareas</button>` : ""}</div>`; return; }
   if(my !== reqId) return;
   if(!f){
     panel.innerHTML = `<div class="ph"><h1>${esc(name || "Punto elegido")}</h1></div><div class="pb"><div class="err"><b>Sin datos de marea aquí</b><p>El modelo marino no cubre este punto: probablemente está tierra adentro o en una zona muy resguardada. Toca más cerca de mar abierto.</p></div></div>`;
@@ -196,10 +196,10 @@ function tabResumen(){
       ${st("Olas","ship",U.wave(F.tide.wave && F.tide.wave[i]), F.tide.period && F.tide.period[i] != null ? `Período ${Math.round(F.tide.period[i])} s` : "Altura significativa")}
       ${st("Agua","temp",U.temp(F.tide.sst && F.tide.sst[i],1), waterClarity(F,i).label+" (estimado)")}
       ${st("Presión","gauge",pr ? Math.round(pr.now)+" hPa" : "—", pr ? cap(pr.label) : "")}
-      ${st("Lluvia","drop",(F.W.pp[i] ?? "—")+"%", WMO(F.W.code[i]))}
+      ${st("Lluvia","drop",F.W.pp[i] != null ? F.W.pp[i]+"%" : F.W.rain[i] != null ? F.W.rain[i].toFixed(1)+" mm/h" : "—", WMO(F.W.code[i]))}
     </div></section>
   <section><div class="sh"><h2>Los próximos días</h2><span>Toca un día</span></div>
-    <div class="week">${F.days.map((d,k) => `<button data-day="${k}"><span>${k===0?"Hoy":DOW[d.date.getDay()]+" "+d.date.getDate()}</span>${wxIcon(d.code)}${ratingDots(d.rating.n)}<b>${Math.round(d.score)}</b></button>`).join("")}</div></section>
+    <div class="week">${F.days.map((d,k) => `<button data-day="${k}"><span>${k===0?"Hoy":DOW[d.date.getDay()]+" "+d.date.getDate()}</span>${wxIcon(d.code)}${ratingDots(d.rating.n)}<b>${Math.round(d.score)}</b></button>`).join("")}</div>${F.station ? `<button class="btn wide" data-tides>${icon("cal")} Tabla de mareas del mes</button>` : ""}</section>
   <section><div class="sh"><h2>Mejores ventanas para salir</h2></div>
     ${F.windows.length ? F.windows.map((w,k) => winCard(w,k)).join("") : emptyMsg("Ningún tramo destaca en los próximos días.")}</section>
   <section><div class="sh"><h2>Por qué ${Math.round(s.total)} puntos ahora</h2></div>
@@ -268,8 +268,9 @@ function tabZona(){
 
 /* ---------- Eventos del panel ---------- */
 panel.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab],[data-day],[data-dsel],[data-plan],[data-gear],[data-sp],[data-go],[data-pt],[data-retry]"); if(!t) return; const d = t.dataset;
+  const t = e.target.closest("[data-tab],[data-day],[data-dsel],[data-plan],[data-gear],[data-sp],[data-go],[data-pt],[data-retry],[data-tides]"); if(!t) return; const d = t.dataset;
   if(d.tab) setTab(d.tab);
+  else if(d.tides != null) tidesDlg();
   else if(d.day){ DAY = +d.day; setTab("pronostico"); }
   else if(d.dsel){ DAY = +d.dsel; $$("[data-dsel]").forEach(b => b.setAttribute("aria-pressed", b === t)); drawDay(); }
   else if(d.plan) planDlg(F.windows[+d.plan]);
@@ -381,29 +382,46 @@ function catchDlg(id){
   $("#cEd").onclick = () => catchForm(c);
   $("#cDel").onclick = async () => { dlg.close(); await DB.del("catches",c.id); await loadCatches(); if(VIEW==="log") renderLog(); toast("Captura eliminada", {label:"Deshacer", fn:async () => { await DB.put("catches",c); await loadCatches(); if(VIEW==="log") renderLog(); }}); };
 }
+/* ---------- Tabla de mareas: cualquier mes, sin internet ---------- */
+function tidesDlg(off = 0){
+  const [lat, lon, name] = selectPoint.last, now = nowPA(), m0 = new Date(now.getFullYear(), now.getMonth()+off, 1), n = new Date(m0.getFullYear(), m0.getMonth()+1, 0).getDate();
+  const T = tideTable(lat, lon, m0, n); if(!T) return toast("No hay estación de marea cerca de este punto");
+  const mx = Math.max(...T.days.map(d => d.range)), ml = new Intl.DateTimeFormat("es", {month:"long", year:"numeric"}).format(m0), today = dayKey(now), cols = Math.max(...T.days.map(d => d.ex.length));
+  openDlg("Tabla de mareas", `<div class="tt-h"><button class="ib" id="tPrev" aria-label="Mes anterior">${icon("left")}</button><b>${cap(ml)}</b><button class="ib" id="tNext" aria-label="Mes siguiente">${icon("right")}</button></div>
+    <p class="mini">${esc(name || lat.toFixed(3)+", "+lon.toFixed(3))}. Estación más cercana: ${esc(T.station.name)}, a ${Math.round(T.station.km)} km. Alturas en ${U.hU()==="ft"?"pies":"metros"} sobre el nivel medio.</p>
+    <div class="tt-w"><table class="tt"><thead><tr><th scope="col">Día</th><th scope="col" colspan="${cols}">Pleamar <i class="up"></i> y bajamar <i class="dn"></i></th><th scope="col">Amplitud</th></tr></thead><tbody>${T.days.map(d => { const mi = moonInfo(new Date(+d.date+12*HOUR)), key = /llena|nueva/i.test(mi.name);
+      return `<tr class="${dayKey(d.date)===today?"now":""} ${dayKey(d.date)<today?"past":""}"><th scope="row">${DOW[d.date.getDay()]} ${d.date.getDate()}${key?`<small>${esc(mi.name)}</small>`:""}</th>${[...Array(cols)].map((_,i) => { const e = d.ex[i]; return e ? `<td class="${e.type==="alta"?"hi":"lo"}"><b>${hhmm(e.time)}</b><small>${U.tide(e.height).replace(/ .*/,"")}</small></td>` : "<td></td>"; }).join("")}<td class="rg"><i style="width:${Math.round(d.range/mx*100)}%"></i><small>${U.hV(d.range).toFixed(1)}</small></td></tr>`; }).join("")}</tbody></table></div>
+    <p class="mini">Calculada en tu teléfono con constantes de NOAA${T.station.refs.armuelles?" y TICON-4":""}. El viento y la presión la cambian. No la uses para navegar.</p>`, "wide");
+  $("#tPrev").onclick = () => tidesDlg(off-1); $("#tNext").onclick = () => tidesDlg(off+1);
+  const r = $(".tt .now"); if(r) r.scrollIntoView({block:"center"});
+}
 async function shrink(file){
   const b = await createImageBitmap(file), k = Math.min(1, 1280/Math.max(b.width,b.height)), c = document.createElement("canvas"); c.width = b.width*k; c.height = b.height*k;
   c.getContext("2d").drawImage(b,0,0,c.width,c.height); return c.toDataURL("image/jpeg",.82);
 }
-function catchForm(c, spKey){
+function catchForm(c, spKey, pre = {}){
   const e = c || {}, spots = allSpots(), here = F && {n:titleOf(F), lat:F.lat, lon:F.lon};
   const places = [...(c && Number.isFinite(c.lat) ? [{n:c.place||"Punto original", lat:c.lat, lon:c.lon}] : []), ...(here ? [here] : []), ...spots.filter(s => !(here && sameSpot(s,here.lat,here.lon)))];
   const sel = e.sp || spKey || "", order = Object.keys(SPECIES).sort((a,b) => SPECIES[a].n.localeCompare(SPECIES[b].n,"es"));
-  let photo = e.photo || null;
+  let photo = e.photo || pre.photo || null; const oth = c ? !e.sp : !!pre.other;
   openDlg(c ? "Editar captura" : "Anotar captura", `<form id="fC">
-    <label class="f">Especie<select name="sp" required><option value="">Elige una</option>${order.map(k => `<option value="${k}" ${k===sel?"selected":""}>${esc(SPECIES[k].n)}</option>`).join("")}<option value="_" ${c&&!e.sp?"selected":""}>Otra</option></select></label>
-    <label class="f" id="oth" ${c&&!e.sp?"":"hidden"}>Nombre de la especie<input name="spOther" maxlength="60" value="${esc(e.spOther||"")}"></label>
+    <label class="f">Especie<select name="sp" required><option value="">Elige una</option>${order.map(k => `<option value="${k}" ${k===sel?"selected":""}>${esc(SPECIES[k].n)}</option>`).join("")}<option value="_" ${oth?"selected":""}>Otra</option></select></label>
+    <label class="f" id="oth" ${oth?"":"hidden"}>Nombre de la especie<input name="spOther" maxlength="60" value="${esc(e.spOther||pre.other||"")}"></label>
     <div class="g2"><label class="f">Largo (cm)<input name="len" type="number" inputmode="decimal" min="0" max="600" step="any" value="${e.len||""}"></label><label class="f">Peso (kg)<input name="kg" type="number" inputmode="decimal" min="0" max="900" step="any" value="${e.kg||""}"></label></div>
     <div class="g2"><label class="f">Fecha y hora<input name="when" type="datetime-local" required value="${e.when||fmtIso(nowPA())}" max="${fmtIso(nowPA())}"></label>
     <label class="f">Señuelo<select name="lure"><option value="">Sin anotar</option>${Object.keys(LURES).map(k => `<option value="${k}" ${k===e.lure?"selected":""}>${esc(LURES[k].n)}</option>`).join("")}</select></label></div>
     <label class="f">Lugar<select name="pl">${places.map((p,i) => `<option value="${i}">${esc(p.n)}</option>`).join("")}<option value="gps">Mi ubicación (GPS)</option><option value="no" ${c&&!Number.isFinite(c.lat)?"selected":""}>No guardar lugar</option></select></label>
-    <label class="photo"><input type="file" name="photo" accept="image/*"><span id="phP">${photo?`<img src="${esc(photo)}" alt="Foto actual">`:`${icon("camera")} Añadir foto`}</span></label>
+    <label class="photo"><input type="file" name="photo" accept="image/*"><span id="phP">${photo?`<img src="${esc(photo)}" alt="Foto actual">`:`${icon("camera")} Añadir foto`}</span></label><div id="fId" class="idbox"></div>
     <label class="f">Notas<textarea name="notes" rows="2" maxlength="600" placeholder="Profundidad, color, qué hizo…">${esc(e.notes||"")}</textarea></label>
     <label class="ck"><input type="checkbox" name="rel" ${e.rel?"checked":""}> Lo liberé</label>
     <div class="fa"><button class="btn solid">Guardar captura</button></div></form>`);
   const f = $("#fC");
   f.sp.onchange = () => $("#oth").hidden = f.sp.value !== "_";
-  f.photo.onchange = async () => { const x = f.photo.files[0]; if(!x) return; try{ photo = await shrink(x); $("#phP").innerHTML = `<img src="${photo}" alt="Foto elegida">`; }catch(err){ toast("No pude leer esa imagen"); } };
+  const askId = () => photo ? fishBox($("#fId"), {getPhoto:() => photo, pickLabel:"Toca el que coincida y relleno la especie.",
+    coast:() => { const p = places[+f.pl.value]; return p ? (coastOf(p.lat,p.lon) === "caribe" ? "c" : "p") : null; },
+    onPick:x => { f.sp.value = x.key || "_"; if(!x.key) f.spOther.value = x.es; f.sp.onchange(); }}) : $("#fId").replaceChildren();
+  if(!pre.photo) askId();
+  f.photo.onchange = async () => { const x = f.photo.files[0]; if(!x) return; try{ photo = await shrink(x); $("#phP").innerHTML = `<img src="${photo}" alt="Foto elegida">`; askId(); }catch(err){ toast("No pude leer esa imagen"); } };
   f.onsubmit = async ev => {
     ev.preventDefault(); const b = $("button.solid",f); b.disabled = true; b.textContent = "Guardando…";
     let p = null; const v = f.pl.value;
@@ -440,11 +458,11 @@ function renderGuide(){
       <div class="sp-grid">${Object.entries(SPECIES).filter(([,s]) => GC === "todo" || (GC === "cut" ? s.toothy : s.coast === GC || s.coast === "ambas")).map(([k,s]) => `<button data-sp="${k}">${fishSVG(s.fig)}<b>${esc(s.n)}</b><small>${esc(LEADER_TIERS[s.tier].n)}</small></button>`).join("")}</div>`
     : GT === "senuelos" ? `<div class="cards two">${Object.values(LURES).map(l => lureCard(l)).join("")}</div>`
     : `<div class="chk">${CHECK.map(([h,l],i) => `<section><h2>${h}</h2>${l.map((t,j) => `<label class="ck"><input type="checkbox" data-ck="${i}.${j}" ${done[i+"."+j]?"checked":""}><span>${t}</span></label>`).join("")}</section>`).join("")}</div><div class="fa"><button class="btn" data-ckr>${icon("undo")} Empezar de cero</button></div>`;
-  el.innerHTML = `<div class="wrap"><header class="vh"><h1>Guía</h1><p>Lo que hay en estas aguas, cómo moverle el señuelo y qué revisar antes de zarpar.</p></header>
+  el.innerHTML = `<div class="wrap"><header class="vh"><h1>Guía</h1><p>Lo que hay en estas aguas, cómo moverle el señuelo y qué revisar antes de zarpar.</p>${FISHID.ok ? `<button class="btn solid" data-ident>${icon("scan")} Identificar un pez por foto</button>` : ""}</header>
     <div class="tabs plain" role="tablist">${[["especies","Especies"],["senuelos","Señuelos"],["lista","Lista de salida"]].map(([k,n]) => `<button role="tab" data-gt="${k}" aria-selected="${k===GT}">${n}</button>`).join("")}</div>${body}</div>`;
 }
-$("#v-guide").addEventListener("click", e => { const t = e.target.closest("[data-gt],[data-gc],[data-sp],[data-ckr]"); if(!t) return; const d = t.dataset;
-  if(d.gt){ GT = d.gt; renderGuide(); } else if(d.gc){ GC = d.gc; renderGuide(); } else if(d.sp) speciesDlg(d.sp); else { LS.set("check",{}); renderGuide(); } });
+$("#v-guide").addEventListener("click", e => { const t = e.target.closest("[data-gt],[data-gc],[data-sp],[data-ckr],[data-ident]"); if(!t) return; const d = t.dataset;
+  if(d.ident != null) identifyDlg(); else if(d.gt){ GT = d.gt; renderGuide(); } else if(d.gc){ GC = d.gc; renderGuide(); } else if(d.sp) speciesDlg(d.sp); else { LS.set("check",{}); renderGuide(); } });
 $("#v-guide").addEventListener("change", e => { const k = e.target.dataset.ck; if(k){ const d = LS.get("check",{}); d[k] = e.target.checked; LS.set("check",d); } });
 
 /* ============================================================
@@ -460,8 +478,8 @@ function renderMore(){
   ${installEv ? `<section class="set"><h2>Instalar</h2><p>Ponla en tu pantalla de inicio y consulta el último pronóstico aunque no tengas señal.</p><button class="btn solid" id="inst">${icon("download")} Instalar Marea PA</button></section>` : ""}
   <section class="set"><h2>Tus datos</h2><p>Spots, capturas y fotos viven sólo en este dispositivo. Haz una copia antes de cambiar de teléfono o borrar datos del navegador.</p><div class="fa"><button class="btn" id="bk">${icon("download")} Descargar copia</button><label class="btn">${icon("upload")} Restaurar copia<input type="file" id="rs" accept="application/json,.json" hidden></label></div></section>
   <section class="set"><h2>Cómo leer el pronóstico</h2><p>El puntaje de 0 a 100 combina movimiento de agua, luz, amplitud, luna, período solunar y clima. Es una guía basada en reglas, no una garantía de picada. Si el viento, la ola o una tormenta hacen peligroso salir, el puntaje se limita a 30.</p>
-    <p>Las mareas vienen de un modelo global de unos 8 km de resolución, referido al nivel medio del mar. En bahías cerradas y esteros puede desviarse. <b>Contrasta con la tabla oficial y no lo uses para navegar.</b></p></section>
-  <section class="set"><h2>Fuentes</h2><p>Marea, olas y clima: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (Copernicus Marine, Météo-France, NOAA). Mapas: OpenStreetMap, Esri y OpenSeaMap. Costa: Natural Earth. Iconos: Lucide.</p></section></div>`;
+    <p>La marea se calcula en tu teléfono con las constantes de las estaciones de Panamá, sobre el nivel medio del mar. En esteros y bahías cerradas puede desviarse. Viento, lluvia y olas vienen de un modelo de unos 25 km: no ve brisas ni chubascos muy locales. <b>Contrasta con la tabla oficial y no lo uses para navegar.</b></p></section>
+  <section class="set"><h2>Fuentes</h2><p>Viento, lluvia, olas y agua: modelos GFS y GFS-Wave de <a href="https://www.noaa.gov" target="_blank" rel="noopener">NOAA</a>${NOAA.D ? `, corrida del ${fmtIso(utcToPA(NOAA.D.run)).replace("T"," a las ")}` : ""}. ${OPEN_METEO ? `Corriente y respaldo: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. ` : ""}Marea: constantes de NOAA CO-OPS y <a href="https://doi.org/10.17882/109129" target="_blank" rel="noopener">TICON-4</a> (CC BY 4.0), motor <a href="https://openwaters.io/tides/slackwater/" target="_blank" rel="noopener">Slackwater</a>. Identificador: <a href="https://huggingface.co/imageomics/bioclip" target="_blank" rel="noopener">BioCLIP</a>, ajustado con fotos abiertas de iNaturalist. Poblados: <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0). Mapas: OpenStreetMap, Esri y OpenSeaMap. Costa: Natural Earth. Iconos: Lucide.</p></section></div>`;
   $("#boat").onchange = e => { PREFS.boat = clamp(+e.target.value||15,1,60); e.target.value = PREFS.boat; savePrefs(); renderMeasureBox(); };
   $("#bk").onclick = () => download("marea-pa-copia.json","application/json",JSON.stringify({app:"marea-pa", v:1, spots:savedSpots, catches:CATCHES}));
   $("#rs").onchange = e => restore(e.target.files[0]);
@@ -533,8 +551,11 @@ qEl.addEventListener("input", () => {
   clearTimeout(qT); const v = qEl.value.trim(), my = ++qN; if(v.length < 2) return showRes([]);
   const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(v);
   if(m) return showRes([{n:v, lat:+m[1], lon:+m[2], sub:"Ir a estas coordenadas"}]);
-  const local = allSpots().filter(s => norm(s.n).includes(norm(v))).slice(0,5).map(s => ({...s, sub:s.saved?"Tu spot":"Spot clásico"})); showRes(local);
-  if(v.length > 2) qT = setTimeout(async () => { try{ const j = await geocode(v); if(my !== qN) return;
+  const local = allSpots().filter(s => norm(s.n).includes(norm(v))).slice(0,5).map(s => ({...s, sub:s.saved?"Tu spot":"Spot clásico"}));
+  const nv = norm(v), towns = LUGARES.filter(l => norm(l[0]).includes(nv)).sort((a,b) => norm(b[0]).startsWith(nv)-norm(a[0]).startsWith(nv)).slice(0,8-local.length).map(([n,pr,lat,lon]) => ({n, lat, lon, sub:pr+", Panamá"}));
+  local.push(...towns.filter(t => !local.some(s => norm(s.n) === norm(t.n) && haversine(s.lat,s.lon,t.lat,t.lon) < 8))); showRes(local);
+  if(!local.length && v.length > 2 && !OPEN_METEO) resEl.innerHTML = emptyMsg("Nada con ese nombre en Panamá."), resEl.hidden = false;
+  if(OPEN_METEO && !local.length && v.length > 2) qT = setTimeout(async () => { try{ const j = await geocode(v); if(my !== qN) return;
     const far = (j.results||[]).filter(r => r.country_code === "PA").map(r => ({n:r.name, lat:r.latitude, lon:r.longitude, sub:[r.admin1,"Panamá"].filter(Boolean).join(", ")}));
     const all = [...local, ...far].slice(0,8); all.length ? showRes(all) : (resEl.innerHTML = emptyMsg("Nada con ese nombre en Panamá."), resEl.hidden = false); }catch(e){} }, 350);
 });
