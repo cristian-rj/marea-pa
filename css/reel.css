@@ -1,0 +1,118 @@
+/* Animaciones de la técnica de cada señuelo (originales de Marea PA) */
+/* ---------- REEL: animación de la técnica ---------- */
+.reel{position:relative;height:112px;margin:11px 0 2px;border-radius:12px;overflow:hidden;
+  background:linear-gradient(180deg,#0e4d66 0%,#0b3a50 55%,#07293a 100%);border:1px solid var(--edge2)}
+.reel__surf{position:absolute;top:0;left:0;right:0;height:12px;
+  background:repeating-linear-gradient(90deg,rgba(111,227,210,.22) 0 6px,transparent 6px 14px);
+  animation:surf 5s linear infinite}
+@keyframes surf{to{background-position:40px 0}}
+.reel__floor{position:absolute;bottom:0;left:0;right:0;height:18px;
+  background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.5));
+  border-top:1px dotted rgba(255,255,255,.16)}
+.reel__floor::after{content:"";position:absolute;bottom:2px;left:0;right:0;height:8px;
+  background:radial-gradient(circle at 14% 100%,#14495e 5px,transparent 6px),
+             radial-gradient(circle at 38% 100%,#14495e 4px,transparent 5px),
+             radial-gradient(circle at 64% 100%,#14495e 6px,transparent 7px),
+             radial-gradient(circle at 86% 100%,#14495e 4px,transparent 5px)}
+.reel__tech{position:absolute;top:7px;left:9px;z-index:3;font-family:"JetBrains Mono",monospace;
+  font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:#c8fff5;font-weight:600;
+  background:rgba(3,18,24,.88);padding:4px 8px;border-radius:6px;border:1px solid rgba(111,227,210,.35)}
+.bait{position:absolute;top:34%;left:6%;width:30px;height:13px;border-radius:8px;z-index:2;
+  background:var(--chart);
+  box-shadow:0 0 0 1.6px rgba(3,18,24,.9), 0 0 12px rgba(255,255,255,.3), 0 2px 7px rgba(0,0,0,.5)}
+.bait::before{content:"";position:absolute;top:3px;left:5px;width:4px;height:4px;border-radius:50%;
+  background:#03121a;box-shadow:0 0 0 1.2px rgba(255,255,255,.7)}
+.bait::after{content:"";position:absolute;top:3px;right:-8px;width:11px;height:7px;
+  border-radius:0 60% 60% 0/0 50% 50% 0;background:inherit;opacity:.95}
+
+/* Colores saturados y claros: tienen que leerse sobre el azul del agua */
+.b-jig{background:linear-gradient(180deg,#ffffff,#a9d4e8)}
+.b-spoon{background:linear-gradient(180deg,#fff3b0,#f2a81c);border-radius:10px/15px}
+.b-popper{background:linear-gradient(180deg,#fffdf5,#ff4a3d)}
+.b-stick{background:linear-gradient(180deg,#f2fbff,#4ea6f0)}
+.b-minnow{background:linear-gradient(180deg,#e4ff4a,#ff8c1a)}
+.b-crank{background:linear-gradient(180deg,#c4ff6b,#3fd44f);height:15px}
+.b-paddle{background:linear-gradient(180deg,#d8f0ff,#4d8ff5)}
+.b-shad{background:linear-gradient(180deg,#ffffff,#c3dced)}
+.b-bucktail{background:linear-gradient(180deg,#fffaf0,#f0d79a)}
+.b-rope{background:linear-gradient(180deg,#ffffff,#e8f2f8);border-radius:5px;width:24px;height:11px}
+.b-rope::after{width:17px;height:9px;border-radius:0 40% 40% 0/0 50% 50% 0;
+  background:repeating-linear-gradient(90deg,#ffffff 0 2px,transparent 2px 3.5px);opacity:1;right:-16px;top:1px}
+
+.a-skitter{animation:skitter 3.2s linear infinite}
+@keyframes skitter{
+  0%{left:4%;top:8%}12%{top:11%}24%{top:7%}36%{top:11%}48%{top:8%}
+  60%{top:11%}72%{top:7%}84%{top:10%}
+  96%{left:92%;top:9%}100%{left:4%;top:8%}}
+
+.a-jerkpause{animation:jerkpause 5.2s ease-in-out infinite}
+@keyframes jerkpause{
+  0%{left:6%;top:32%}10%{left:24%;top:28%}16%{left:24%;top:29%}
+  30%{left:42%;top:34%}36%{left:42%;top:33%}
+  50%{left:60%;top:28%}56%{left:60%;top:29%}
+  70%{left:78%;top:34%}76%{left:78%;top:33%}
+  92%{left:90%;top:31%}100%{left:6%;top:32%}}
+
+.a-flutter{animation:flutter 4.8s ease-in infinite}
+@keyframes flutter{
+  0%{left:16%;top:6%;transform:rotate(-14deg)}
+  44%{left:28%;top:66%;transform:rotate(14deg)}
+  50%{left:30%;top:66%;transform:rotate(0)}
+  72%{left:60%;top:48%;transform:rotate(-7deg)}
+  88%{left:86%;top:36%;transform:rotate(7deg)}
+  100%{left:16%;top:6%;transform:rotate(-14deg)}}
+
+.a-jig{animation:jigmove 4s ease-in-out infinite}
+@keyframes jigmove{
+  0%{left:22%;top:64%}18%{left:30%;top:16%}24%{left:30%;top:19%}
+  55%{left:38%;top:66%}62%{left:46%;top:60%}
+  80%{left:54%;top:20%}86%{left:54%;top:23%}
+  100%{left:22%;top:64%}}
+
+.a-pop{animation:pop 3.8s ease-out infinite}
+@keyframes pop{
+  0%{left:8%;top:9%}8%{left:22%;top:5%}16%{left:24%;top:11%}
+  26%{left:36%;top:5%}34%{left:38%;top:11%}
+  60%{left:38%;top:10%}
+  68%{left:54%;top:5%}76%{left:56%;top:11%}
+  90%{left:88%;top:9%}100%{left:8%;top:9%}}
+
+.a-walk{animation:walk 4.2s ease-in-out infinite}
+@keyframes walk{
+  0%{left:6%;top:7%;transform:rotate(-9deg)}
+  12%{left:18%;top:13%;transform:rotate(9deg)}
+  24%{left:30%;top:7%;transform:rotate(-9deg)}
+  36%{left:42%;top:13%;transform:rotate(9deg)}
+  48%{left:54%;top:7%;transform:rotate(-9deg)}
+  60%{left:66%;top:13%;transform:rotate(9deg)}
+  72%{left:78%;top:7%;transform:rotate(-9deg)}
+  92%{left:90%;top:10%;transform:rotate(0)}
+  100%{left:6%;top:7%;transform:rotate(-9deg)}}
+
+.a-deepcrank{animation:deepcrank 6s ease-in-out infinite}
+@keyframes deepcrank{
+  0%{left:6%;top:20%}26%{left:34%;top:66%}
+  40%{left:48%;top:58%}48%{left:54%;top:66%}
+  58%{left:64%;top:58%}66%{left:72%;top:66%}
+  90%{left:90%;top:44%}100%{left:6%;top:20%}}
+
+.a-swim{animation:swim 4.8s linear infinite}
+@keyframes swim{
+  0%{left:6%;top:60%}25%{top:62%}50%{top:57%}75%{top:62%}
+  96%{left:90%;top:60%}100%{left:6%;top:60%}}
+
+.a-erratic{animation:erratic 5.4s ease-in-out infinite}
+@keyframes erratic{
+  0%{left:6%;top:30%}9%{left:18%;top:46%}18%{left:26%;top:26%}
+  30%{left:26%;top:28%}
+  40%{left:40%;top:48%}49%{left:50%;top:26%}
+  62%{left:50%;top:29%}
+  72%{left:66%;top:46%}82%{left:78%;top:28%}
+  96%{left:90%;top:36%}100%{left:6%;top:30%}}
+
+.a-hop{animation:hop 4.6s ease-in-out infinite}
+@keyframes hop{
+  0%{left:8%;top:66%}12%{left:20%;top:42%}26%{left:30%;top:66%}
+  40%{left:42%;top:44%}54%{left:52%;top:66%}
+  68%{left:64%;top:44%}82%{left:78%;top:66%}
+  94%{left:90%;top:56%}100%{left:8%;top:66%}}

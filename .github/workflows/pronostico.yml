@@ -1,0 +1,36 @@
+name: Pronóstico NOAA
+# Cada 6 h descarga los modelos GFS y GFS-Wave de NOAA, recorta Panamá y publica panama.json
+# en la rama "datos", que la app lee. La rama guarda un único commit: no acumula historial.
+on:
+  schedule:
+    - cron: "23 5,11,17,23 * * *"     # unas 5 h después de cada corrida (00, 06, 12 y 18 UTC)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [tools/noaa.py, .github/workflows/pronostico.yml]
+permissions:
+  contents: write
+concurrency:
+  group: pronostico
+jobs:
+  datos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install eccodes==2.51.0 numpy==2.6.0
+      - run: python tools/noaa.py salida/panama.json
+      - name: Publicar en la rama datos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd salida
+          git init -q -b datos
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add panama.json
+          git commit -q -m "Pronóstico $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" datos
