@@ -52,7 +52,6 @@ a{color:var(--chart)}
 .mapbox{position:relative;min-width:0;overflow:hidden;background:#07222c}
 #map{position:absolute;inset:0;background:#07222c;z-index:0}
 .leaflet-container{font-family:inherit}
-.tiles-dark{filter:invert(1) hue-rotate(176deg) brightness(.82) contrast(.92) saturate(.72)}
 .flow{position:absolute;pointer-events:none;transition:opacity .2s}
 .mapfail{padding:120px 28px;color:var(--muted);max-width:44ch}
 .leaflet-control-attribution{background:rgba(4,25,31,.72)!important;color:var(--muted)!important;font-size:10.5px!important;border-top-right-radius:8px;padding:2px 8px!important}

@@ -71,8 +71,11 @@ async function jget(url, ms = 20000){
   try{ r = await fetch(url, {signal:c.signal}); }
   catch(e){ throw new NetError("red", "No hay conexión con el servicio de datos."); }
   finally{ clearTimeout(to); }
-  if(r.status === 429) throw new NetError("limite", "Se alcanzó el límite de consultas del servicio gratuito. Espera un minuto y vuelve a intentar.");
   const j = await r.json().catch(() => null);
+  if(r.status === 429){                             // el cupo gratuito es por IP: por minuto, por hora o por día
+    const why = (j && j.reason) || "", wait = /daily/i.test(why) ? "Se renueva mañana." : /hourly/i.test(why) ? "Vuelve a intentar en una hora." : "Espera un minuto y vuelve a intentar.";
+    throw new NetError("limite", "Se agotó el cupo de consultas gratuitas para tu conexión. "+wait);
+  }
   if(!r.ok || !j || j.error) throw new NetError("api", (j && j.reason) || "El servicio de datos respondió con error "+r.status+".");
   return j;
 }
