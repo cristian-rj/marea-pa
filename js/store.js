@@ -1,0 +1,129 @@
+"use strict";
+/* ============================================================
+   MAREA PA · datos del usuario y red
+   Todo se guarda en el dispositivo: ajustes y spots en localStorage;
+   capturas (con foto) y pronósticos en caché en IndexedDB.
+   ============================================================ */
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem("marea."+k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem("marea."+k, JSON.stringify(v)); return true; }catch(e){ return false; } }
+};
+
+const PREFS = Object.assign({wind:"kmh", height:"m", temp:"c", boat:15, base:"oscuro", zones:true, marks:true, catches:true}, LS.get("prefs", {}));
+const savePrefs = () => LS.set("prefs", PREFS);
+
+/* ---------- Unidades ---------- */
+const U = {
+  windU:() => ({kmh:"km/h", kn:"nudos", mph:"mph"})[PREFS.wind],
+  windV:v => v*({kmh:1, kn:.539957, mph:.621371})[PREFS.wind],
+  wind:v => v == null ? "—" : Math.round(U.windV(v))+" "+U.windU(),
+  hU:() => PREFS.height === "ft" ? "ft" : "m",
+  hV:v => PREFS.height === "ft" ? v*3.28084 : v,
+  wave:v => v == null ? "—" : U.hV(v).toFixed(1)+" "+U.hU(),
+  tide:v => (v >= 0 ? "+" : "−")+Math.abs(U.hV(v)).toFixed(2)+" "+U.hU(),
+  tempV:v => PREFS.temp === "f" ? v*9/5+32 : v,
+  temp:(v,d=0) => v == null ? "—" : U.tempV(v).toFixed(d)+"°",
+  tempU:() => PREFS.temp === "f" ? "°F" : "°C"
+};
+
+/* ---------- IndexedDB mínimo ---------- */
+const DB = (() => {
+  let p = null; const mem = {catches:new Map(), cache:new Map()};
+  const open = () => p || (p = new Promise((ok, no) => {
+    const r = indexedDB.open("marea-pa", 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore("catches", {keyPath:"id"}); r.result.createObjectStore("cache", {keyPath:"id"}); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }));
+  const run = async (store, mode, fn) => {
+    const db = await open();
+    return new Promise((ok, no) => { const tx = db.transaction(store, mode), rq = fn(tx.objectStore(store));
+      tx.oncomplete = () => ok(rq && rq.result); tx.onerror = tx.onabort = () => no(tx.error); });
+  };
+  return {
+    persistent:true,
+    async all(s){ try{ return await run(s, "readonly", o => o.getAll()); }catch(e){ DB.persistent = false; return [...mem[s].values()]; } },
+    async get(s, id){ try{ return await run(s, "readonly", o => o.get(id)); }catch(e){ return mem[s].get(id); } },
+    async put(s, v){ try{ await run(s, "readwrite", o => o.put(v)); return true; }catch(e){ mem[s].set(v.id, v); return false; } },
+    async del(s, id){ mem[s].delete(id); try{ await run(s, "readwrite", o => o.delete(id)); }catch(e){} },
+    async clear(s){ mem[s].clear(); try{ await run(s, "readwrite", o => o.clear()); }catch(e){} }
+  };
+})();
+
+/* ---------- Spots guardados ---------- */
+let savedSpots = [];
+async function loadSaved(){
+  savedSpots = LS.get("spots", null);
+  if(!savedSpots){                                  // migración desde la versión anterior (visor de Claude)
+    savedSpots = [];
+    try{ const r = window.storage && window.storage.get && await window.storage.get("spots"); if(r && r.value) savedSpots = JSON.parse(r.value); }catch(e){}
+  }
+  savedSpots = savedSpots.filter(s => s && Number.isFinite(s.lat) && Number.isFinite(s.lon));
+}
+const sameSpot = (a, lat, lon) => Math.abs(a.lat-lat) < .002 && Math.abs(a.lon-lon) < .002;
+const savedIndex = (lat, lon) => savedSpots.findIndex(s => sameSpot(s, lat, lon));
+const persistSaved = () => LS.set("spots", savedSpots);
+
+/* ---------- Red ---------- */
+class NetError extends Error { constructor(kind, msg){ super(msg); this.kind = kind; } }
+async function jget(url, ms = 20000){
+  const c = new AbortController(), to = setTimeout(() => c.abort(), ms);
+  let r;
+  try{ r = await fetch(url, {signal:c.signal}); }
+  catch(e){ throw new NetError("red", "No hay conexión con el servicio de datos."); }
+  finally{ clearTimeout(to); }
+  if(r.status === 429) throw new NetError("limite", "Se alcanzó el límite de consultas del servicio gratuito. Espera un minuto y vuelve a intentar.");
+  const j = await r.json().catch(() => null);
+  if(!r.ok || !j || j.error) throw new NetError("api", (j && j.reason) || "El servicio de datos respondió con error "+r.status+".");
+  return j;
+}
+const API = {
+  marine:"https://marine-api.open-meteo.com/v1/marine",
+  weather:"https://api.open-meteo.com/v1/forecast",
+  geo:"https://geocoding-api.open-meteo.com/v1/search"
+};
+const coordsParam = pts => ({latitude:pts.map(p => p.lat.toFixed(4)).join(","), longitude:pts.map(p => p.lon.toFixed(4)).join(",")});
+const asArray = j => Array.isArray(j) ? j : [j];
+function fetchMarine(pts){
+  return jget(API.marine+"?"+new URLSearchParams({...coordsParam(pts),
+    hourly:"sea_level_height_msl,wave_height,wave_period,wave_direction,sea_surface_temperature,ocean_current_velocity",
+    timezone:TZ, past_days:"1", forecast_days:String(DAYS), cell_selection:"sea"})).then(asArray);
+}
+function fetchWeather(pts){
+  return jget(API.weather+"?"+new URLSearchParams({...coordsParam(pts),
+    hourly:"temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
+    daily:"sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max",
+    timezone:TZ, past_days:"1", forecast_days:String(DAYS)})).then(asArray);
+}
+const geocode = name => jget(API.geo+"?"+new URLSearchParams({name, count:"10", language:"es", format:"json"}));
+
+/* Pronóstico por punto, con caché de 1 h y copia para uso sin conexión.
+   Varias coordenadas viajan en una sola petición. */
+const FRESH = HOUR, STALE = 4*24*HOUR;
+const pointKey = p => "p:"+p.lat.toFixed(3)+","+p.lon.toFixed(3);
+async function loadPoints(pts){
+  const out = new Array(pts.length), miss = [];
+  await Promise.all(pts.map(async (p,i) => {
+    const c = await DB.get("cache", pointKey(p));
+    if(c && Date.now()-c.at < FRESH) out[i] = c; else miss.push({p, i, old:c});
+  }));
+  if(miss.length){
+    try{
+      const [m, w] = await Promise.all([fetchMarine(miss.map(x => x.p)), fetchWeather(miss.map(x => x.p))]);
+      miss.forEach((x,k) => { out[x.i] = {id:pointKey(x.p), at:Date.now(), marine:m[k], wx:w[k]}; DB.put("cache", out[x.i]); });
+    }catch(e){
+      const usable = miss.filter(x => x.old && Date.now()-x.old.at < STALE);
+      if(!usable.length || (pts.length === 1 && !usable.length)) throw e;
+      usable.forEach(x => { out[x.i] = {...x.old, stale:true}; });
+    }
+  }
+  const now = nowPA();
+  return out.map((r,i) => {
+    if(!r) return null;
+    const F = buildForecast({lat:pts[i].lat, lon:pts[i].lon, marine:r.marine, wx:r.wx, now});
+    if(F){ F.at = r.at; F.stale = !!r.stale; F.name = pts[i].n; }
+    return F;
+  });
+}
+async function pruneCache(){
+  for(const c of await DB.all("cache")) if(Date.now()-c.at > STALE) DB.del("cache", c.id);
+}
