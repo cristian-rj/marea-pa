@@ -61,12 +61,13 @@ Límites: un PIN numérico protege frente a quien toma el teléfono, no frente a
 
 ## Cuenta y nube
 
-Proyecto de Supabase `marea-pa`. La estructura de la base de datos está en `supabase/migrations/` y la función que borra una cuenta en `supabase/functions/borrar-cuenta/`.
+Proyecto de Supabase `marea-pa`. La estructura de la base de datos está en `supabase/migrations/` y las funciones en `supabase/functions/`.
 
 - La clave de `js/account.js` es pública a propósito: cada usuario sólo llega a sus filas y a su carpeta de fotos por las reglas de la base de datos (RLS). La clave secreta nunca va en este repositorio.
 - Se sincroniza por diferencias. Si dos teléfonos cambian lo mismo, gana la edición más reciente; los borrados también viajan.
 - Los documentos de identidad no se suben nunca.
-- Para abrir el registro hay que configurar en el panel de Supabase la dirección del sitio (URL Configuration) y un servicio de correo propio (SMTP). El correo de prueba sólo escribe a los miembros del equipo. El botón de Google aparece solo cuando se activa ese proveedor.
+- Se crea la cuenta con usuario, correo y contraseña, y se entra con el usuario o el correo. Lo hace la función `supabase/functions/acceso/`, que limita los intentos y no revela el correo de nadie.
+- El correo no se verifica y no hay recuperación de contraseña: para eso hace falta un servicio de envío propio (SMTP en el panel de Supabase). El correo de prueba de Supabase sólo escribe a los miembros del equipo.
 - En el plan gratuito, Supabase pausa el proyecto tras una semana con poca actividad. La app sigue funcionando sin sincronizar hasta que se reactive.
 
 ## Reglas de pesca

@@ -225,7 +225,7 @@ button.flag:hover{filter:brightness(1.15)}
 
 /* ---------- Cuenta ---------- */
 .set .fa .btn.solid{margin-top:0}.auth>p+.f{margin-top:14px}
-.set p.acc-m{display:grid;gap:2px}.acc-m b{color:var(--paper);overflow-wrap:anywhere}.acc-m span{font-size:14px;color:var(--muted)}.auth .pin-e{margin:4px 0 10px}#aG .btn{width:100%;margin-top:12px;min-height:48px}.lnks{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:10px}details.fine summary{cursor:pointer;min-height:32px}details.fine p{margin-top:6px}
+.set p.acc-m{display:grid;gap:2px}.acc-m b{color:var(--paper);overflow-wrap:anywhere}.acc-m span{font-size:14px;color:var(--muted)}.auth .pin-e{margin:4px 0 10px}#aX .nt{margin-top:16px}.lnks{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:10px}details.fine summary{cursor:pointer;min-height:32px}details.fine p{margin-top:6px}
 
 /* ---------- Reglas de captura y reporte ---------- */
 .nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:var(--rs);background:var(--panel2);font-size:14px;line-height:1.4;margin:0 0 10px}.nt .i{width:19px;height:19px;flex:none;margin-top:1px}.nt.stop{background:rgba(255,111,92,.16)}.nt.stop .i{color:var(--coral)}.nt.warn{background:rgba(255,176,58,.13)}.nt.warn .i{color:var(--amber)}.nt.info .i,.nt.ok .i{color:var(--chart)}.dl+.nt{margin-top:16px}

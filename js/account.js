@@ -44,15 +44,14 @@ function pendingPush(local, base, now){
 function sbLoad(){
   return sbLoad.p || (sbLoad.p = (async () => {
     if(!globalThis.supabase) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "vendor/supabase/supabase.js"; s.onload = ok; s.onerror = () => no(new Error("red")); document.head.append(s); });
-    const sb = supabase.createClient(CLOUD.url, CLOUD.key, {auth:{storageKey:"marea.sesion", flowType:"pkce", detectSessionInUrl:true}});
+    const sb = supabase.createClient(CLOUD.url, CLOUD.key, {auth:{storageKey:"marea.sesion", detectSessionInUrl:false}});
     sb.auth.onAuthStateChange((ev, ses) => setTimeout(() => onAuth(ev, ses), 0));      // fuera del candado interno de la librería
     ACC.sb = sb; return sb;
   })().catch(e => { sbLoad.p = null; throw e; }));
 }
 async function onAuth(ev, ses){
-  const was = ACC.user; ACC.user = ses ? {id:ses.user.id, email:ses.user.email||""} : null;
-  if(ACC.user) LS.set("cuenta", ACC.user.email); else if(ev === "SIGNED_OUT") LS.set("cuenta", null);
-  if(ev === "PASSWORD_RECOVERY") return newPassDlg();
+  const was = ACC.user; ACC.user = ses ? {id:ses.user.id, name:strOr((ses.user.user_metadata||{}).usuario, 20) || ses.user.email || ""} : null;
+  if(ACC.user) LS.set("cuenta", ACC.user.name); else if(ev === "SIGNED_OUT") LS.set("cuenta", null);
   if(ACC.user && (!was || was.id !== ACC.user.id)) await claimLocal();
   if(!ACC.user && ev === "SIGNED_OUT" && was && !ACC.leaving) toast("Tu sesión se cerró. Vuelve a entrar para sincronizar.");
   renderAccount();
@@ -139,45 +138,47 @@ const agoTxt = t => { const m = Math.round((Date.now()-t)/6e4); return m < 1 ? "
 const syncTxt = () => ACC.state || (ACC.at || LS.get("syncAt", 0) ? "Sincronizado "+agoTxt(ACC.at || LS.get("syncAt", 0)) : "Pendiente de sincronizar");
 const paintSync = () => { const e = $("#accS"); if(e) e.textContent = syncTxt(); };
 function renderAccount(){
-  const el = $("#cuenta"), d = $("#datosTx"), mail = ACC.user ? ACC.user.email : LS.get("cuenta", null); if(!el) return;
+  const el = $("#cuenta"), d = $("#datosTx"), mail = ACC.user ? ACC.user.name : LS.get("cuenta", null); if(!el) return;
   if(d) d.textContent = (mail ? "Tus spots, capturas y fotos están en este dispositivo y en tu cuenta." : "Spots, capturas y fotos viven sólo en este dispositivo.")+" La copia no incluye tus documentos. Haz una copia antes de cambiar de teléfono o borrar datos del navegador.";
   if(!CLOUD.ok){ el.hidden = true; return; }
-  el.innerHTML = mail ? `<h2>Tu cuenta</h2><p class="acc-m"><b>${esc(mail)}</b><span id="accS" role="status">${esc(syncTxt())}</span></p><div class="fa"><button class="btn" data-acc="sync">${icon("undo")} Sincronizar</button><button class="btn" data-acc="out">Cerrar sesión</button></div><button class="lnk" data-acc="del">Borrar mi cuenta</button>`
+  el.innerHTML = mail ? `<h2>Tu cuenta</h2><p class="acc-m"><b>${esc(mail)}</b><span id="accS" role="status">${esc(syncTxt())}</span></p><div class="fa"><button class="btn" data-acc="sync">${icon("undo")} Sincronizar</button><button class="btn" data-acc="out">Cerrar sesión</button></div><div class="lnks"><button class="lnk" data-acc="pass">Cambiar contraseña</button><button class="lnk" data-acc="del">Borrar mi cuenta</button></div>`
     : `<h2>Tu cuenta</h2><p>Es opcional. Guarda tus spots y tu bitácora para no perderlos y verlos en otro teléfono.</p><div class="fa"><button class="btn solid" data-acc="up">Crear cuenta</button><button class="btn" data-acc="in">Entrar</button></div>`;
 }
-document.addEventListener("click", e => { const t = e.target.closest("[data-acc]"); if(!t) return; ({sync:async () => { try{ const {data, error} = await (await sbLoad()).auth.getSession(); if(ACC.user && data.session) syncNow(); else if(error || !navigator.onLine) toast("Sin conexión"); else authDlg("in", LS.get("cuenta", "")); }catch(err){ toast("Sin conexión"); } }, out:outDlg, del:delDlg, up:() => authDlg("up"), in:() => authDlg("in")})[t.dataset.acc](); });
-const authMsg = e => { const c = e.code||"", m = e.message||""; return c === "invalid_credentials" ? "Correo o contraseña incorrectos." : c === "email_not_confirmed" ? "Falta confirmar tu correo. Busca el mensaje que te enviamos." : c === "email_address_not_authorized" ? "El registro aún no está abierto para ese correo." : c === "weak_password" ? "Esa contraseña es muy débil o se ha filtrado antes. Prueba otra." : /rate_limit/.test(c) ? "Demasiados intentos. Espera unos minutos." : c === "otp_expired" ? "El código no es correcto o ya venció." : c === "same_password" ? "Usa una contraseña distinta de la anterior." : c === "email_address_invalid" || c === "validation_failed" ? "Revisa el correo." : c === "signup_disabled" ? "El registro está cerrado por ahora." : /fetch|network|^red$/i.test(m) ? "Sin conexión. Inténtalo con señal." : "No se pudo completar. Inténtalo de nuevo."; };
+document.addEventListener("click", e => { const t = e.target.closest("[data-acc]"); if(!t) return; ({sync:async () => { try{ const {data, error} = await (await sbLoad()).auth.getSession(); if(ACC.user && data.session) syncNow(); else if(error || !navigator.onLine) toast("Sin conexión"); else authDlg("in", LS.get("cuenta", "")); }catch(err){ toast("Sin conexión"); } }, out:outDlg, del:delDlg, pass:() => ACC.user ? newPassDlg() : toast("Sin conexión"), up:() => authDlg("up"), in:() => authDlg("in")})[t.dataset.acc](); });
+/* Crear y entrar pasan por la función "acceso" (supabase/functions/acceso): el usuario se traduce a correo en el servidor, sin revelarlo */
+const AUTH_MSG = {credenciales:"Usuario o contraseña incorrectos.", invalid_credentials:"Correo o contraseña incorrectos.", usuario:"El usuario lleva de 3 a 20 letras sin acento o números, y empieza por letra.", usuario_ocupado:"Ese usuario ya existe. Prueba otro.", correo:"Revisa el correo.", correo_ocupado:"Ese correo ya tiene cuenta. Entra con tu contraseña.", clave:"Usa una contraseña de 8 caracteres o más.", weak_password:"Esa contraseña es muy débil. Prueba otra.", same_password:"Usa una contraseña distinta de la anterior.", espera:"Demasiados intentos. Espera unos minutos.", over_request_rate_limit:"Demasiados intentos. Espera unos minutos."};
+const authMsg = e => AUTH_MSG[e.code] || (!navigator.onLine || /fetch|network|^red$|load failed/i.test(e.message||"") ? "Sin conexión. Inténtalo con señal." : "No se pudo completar. Inténtalo de nuevo.");
+async function acceso(body){
+  const r = await fetch(CLOUD.url+"/functions/v1/acceso", {method:"POST", headers:{apikey:CLOUD.key, "Content-Type":"application/json"}, body:JSON.stringify(body)}), j = await r.json().catch(() => ({error:"servidor"}));
+  if(j.error || !r.ok) throw Object.assign(new Error("acceso"), {code:j.error}); return j;
+}
+async function enter(who, clave){
+  if(who.includes("@")) return must(await ACC.sb.auth.signInWithPassword({email:who, password:clave}));
+  return must(await ACC.sb.auth.setSession(await acceso({accion:"entrar", usuario:who.toLowerCase(), clave})));
+}
 function authForm(title, html, btn, act){
   openDlg(title, `<form id="fA" class="auth">${html}<p class="pin-e" role="alert"></p><div class="fa"><button class="btn solid">${btn}</button></div></form><div id="aX"></div>`); const f = $("#fA");
   f.onsubmit = async ev => { ev.preventDefault(); const b = $("button.solid", f), er = $(".pin-e", f); if(b.disabled) return; b.disabled = true; er.textContent = ""; b.textContent = "Un momento…";
     try{ await sbLoad(); await act(f); }catch(e){ if(f.isConnected) er.textContent = authMsg(e); } if(f.isConnected){ b.disabled = false; b.textContent = btn; } };
   return f;
 }
-const fMail = v => `<label class="f">Correo<input name="email" type="email" autocomplete="username" inputmode="email" maxlength="120" required value="${esc(v||"")}"></label>`, fPass = n => `<label class="f">Contraseña<input name="pass" type="password" autocomplete="${n ? "new" : "current"}-password" ${n ? 'minlength="8"' : ""} maxlength="72" required></label>`;
-const backTo = () => location.origin+location.pathname;
-function authDlg(mode, mail){
-  const up = mode === "up";
-  const f = authForm(up ? "Crear cuenta" : "Entrar", fMail(mail)+(up ? fPass(1)+`<p class="mini">Mínimo 8 caracteres.</p>` : fPass()), up ? "Crear cuenta" : "Entrar", async f => {
-    const email = f.email.value.trim(), password = f.pass.value;
-    if(up){ const d = must(await ACC.sb.auth.signUp({email, password, options:{emailRedirectTo:backTo()}})); if(d.session) dlg.close(); else codeDlg(email, "signup"); }
-    else{ const r = await ACC.sb.auth.signInWithPassword({email, password}); if(r.error && r.error.code === "email_not_confirmed") return codeDlg(email, "signup"); must(r); dlg.close(); toast("Ya estás dentro"); }
-  });
-  $("#aX").innerHTML = `<div id="aG"></div><div class="lnks"><button class="lnk" id="aSw">${up ? "Ya tengo cuenta" : "Crear una cuenta"}</button>${up ? "" : `<button class="lnk" id="aFo">Olvidé mi contraseña</button>`}</div>
-    ${up ? `<details class="fine"><summary>Qué se guarda y quién lo ve</summary><p>Tu correo, tus spots, capturas y fotos, en un servidor de Supabase en Estados Unidos. Otros usuarios no pueden verlos. Quien administra la app tiene acceso técnico a la base de datos. Puedes borrar todo cuando quieras desde Perfil. El carné, la cédula y el pasaporte no se suben: siguen cifrados sólo en tu teléfono.</p></details>` : ""}`;
-  $("#aSw").onclick = () => authDlg(up ? "in" : "up", f.email.value); if($("#aFo")) $("#aFo").onclick = () => resetDlg(f.email.value);
-  // El botón de Google aparece sólo si está activado en Supabase
-  const g = $("#aG"); fetch(CLOUD.url+"/auth/v1/settings", {headers:{apikey:CLOUD.key}}).then(r => r.json()).then(s => { if(!g.isConnected || !s.external || !s.external.google) return;
-    g.innerHTML = `<button class="btn wide">Continuar con Google</button>`; g.firstChild.onclick = async () => { try{ must(await (await sbLoad()).auth.signInWithOAuth({provider:"google", options:{redirectTo:backTo()}})); }catch(e){ toast(authMsg(e)); } }; }).catch(() => {});
+const fPass = n => `<label class="f">Contraseña${n === 2 ? " nueva" : ""}<input name="pass" type="password" autocomplete="${n ? "new" : "current"}-password" ${n ? 'minlength="8"' : ""} maxlength="72" required></label>${n ? `<p class="mini">Mínimo 8 caracteres.</p>` : ""}`;
+const fUser = (label, v, extra) => `<label class="f">${label}<input name="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required ${extra} value="${esc(v||"")}"></label>`;
+function authDlg(mode, who = ""){
+  if(mode === "up"){
+    authForm("Crear cuenta", fUser("Usuario", "", 'minlength="3" maxlength="20" pattern="[A-Za-z][A-Za-z0-9_.]{2,19}" title="De 3 a 20 letras sin acento o números. Empieza por letra."')+`<p class="mini">Con este nombre entrarás después.</p><label class="f">Correo<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" required></label>`+fPass(1), "Crear cuenta", async f => {
+      const u = f.user.value.trim(), clave = f.pass.value; await acceso({accion:"crear", usuario:u, correo:f.email.value.trim(), clave});
+      try{ await enter(u, clave); }catch(e){ authDlg("in", u); toast("Cuenta creada. Entra con tu usuario."); return; } dlg.close(); toast("Cuenta creada"); });
+    $("#aX").innerHTML = `<p class="nt warn">${icon("warn")}<span>Anota tu contraseña. Todavía no enviamos correos para recuperarla.</span></p><button class="lnk" id="aSw">Ya tengo cuenta</button>
+      <details class="fine"><summary>Qué se guarda y quién lo ve</summary><p>Tu usuario, correo, spots, capturas y fotos, en un servidor de Supabase en Estados Unidos. Otros usuarios no pueden verlos. Quien administra la app tiene acceso técnico a la base de datos. Puedes borrar todo cuando quieras desde Perfil. El carné, la cédula y el pasaporte no se suben: siguen cifrados sólo en tu teléfono.</p></details>`;
+    $("#aSw").onclick = () => authDlg("in"); return;
+  }
+  authForm("Entrar", fUser("Usuario o correo", who, 'maxlength="120"')+fPass(), "Entrar", async f => { await enter(f.user.value.trim(), f.pass.value); dlg.close(); toast("Ya estás dentro"); });
+  $("#aX").innerHTML = `<div class="lnks"><button class="lnk" id="aSw">Crear una cuenta</button><button class="lnk" id="aFo">Olvidé mi contraseña</button></div>`;
+  $("#aSw").onclick = () => authDlg("up");
+  $("#aFo").onclick = () => { openDlg("Olvidé mi contraseña", `<p>Todavía no enviamos correos para recuperarla. Si tu sesión sigue abierta en otro teléfono, cámbiala allí: Perfil, Cambiar contraseña.</p><p class="mt">Los spots y capturas de este teléfono siguen aquí aunque no entres.</p><div class="fa"><button class="btn solid" id="aBk">Volver</button></div>`); $("#aBk").onclick = () => authDlg("in"); };
 }
-function codeDlg(email, type){
-  authForm("Revisa tu correo", `<p>Escribimos a <b>${esc(email)}</b>. Abre el enlace en este mismo navegador o escribe aquí el código, si el mensaje trae uno.</p><label class="f">Código<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,12}" maxlength="12" required></label>`, "Confirmar", async f => {
-    must(await ACC.sb.auth.verifyOtp({email, token:f.code.value.replace(/\D/g,""), type})); if(type === "recovery") newPassDlg(); else{ dlg.close(); toast("Cuenta lista"); } });
-  $("#aX").innerHTML = `<div class="lnks"><button class="lnk" id="aRe">Enviar otra vez</button><button class="lnk" id="aIn">Ya confirmé, entrar</button></div><p class="fine">¿No llega? Mira en correo no deseado. Si ya tenías cuenta con ese correo, no enviamos nada: entra o recupera la contraseña.</p>`;
-  $("#aIn").onclick = () => authDlg("in", email);
-  $("#aRe").onclick = async () => { try{ await sbLoad(); must(type === "recovery" ? await ACC.sb.auth.resetPasswordForEmail(email, {redirectTo:backTo()}) : await ACC.sb.auth.resend({type:"signup", email, options:{emailRedirectTo:backTo()}})); toast("Correo enviado"); }catch(e){ toast(authMsg(e)); } };
-}
-const resetDlg = mail => authForm("Recuperar contraseña", `<p>Te enviaremos un correo para elegir otra.</p>${fMail(mail)}`, "Enviar correo", async f => { const email = f.email.value.trim(); must(await ACC.sb.auth.resetPasswordForEmail(email, {redirectTo:backTo()})); codeDlg(email, "recovery"); });
-const newPassDlg = () => authForm("Nueva contraseña", fPass(1)+`<p class="mini">Mínimo 8 caracteres.</p>`, "Guardar", async f => { must(await ACC.sb.auth.updateUser({password:f.pass.value})); dlg.close(); toast("Contraseña cambiada"); });
+const newPassDlg = () => authForm("Cambiar contraseña", fPass(2), "Guardar", async f => { must(await ACC.sb.auth.updateUser({password:f.pass.value})); dlg.close(); toast("Contraseña cambiada"); });
 function outDlg(){
   openDlg("Cerrar sesión", `<p>¿Qué hacemos con los spots y capturas de este teléfono?</p><div class="fa"><button class="btn solid" id="oKeep">Dejarlos aquí</button><button class="btn" id="oDel">Quitarlos de este teléfono</button></div><p class="pin-e" role="alert"></p><p class="fine">En tu cuenta siguen guardados. Si el teléfono es prestado, quítalos.</p>`);
   $("#oKeep").onclick = () => { dlg.close(); signOut(false); };
@@ -191,12 +192,10 @@ function delDlg(){
     try{ await sbLoad(); ACC.hold = true; while(ACC.busy) await new Promise(r => setTimeout(r, 200)); must(await ACC.sb.functions.invoke("borrar-cuenta", {method:"POST"})); await DB.del("cache", "sync"); LS.set("duenio", null); dlg.close(); await signOut(false); toast("Cuenta borrada"); }
     catch(e){ $(".pin-e", dlg).textContent = "No se pudo borrar. Revisa tu conexión, vuelve a entrar e inténtalo otra vez."; b.disabled = false; } ACC.hold = false; };
 }
-/* Al abrir: volver de Google o de un correo, o retomar la sesión guardada */
+/* Al abrir: retomar la sesión guardada */
 async function accountStart(){
-  if(!CLOUD.ok) return; const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
-  if(q.get("error") || h.get("error_code")){ const c = q.get("error_code")||h.get("error_code"); history.replaceState(null, "", location.pathname); toast(c === "otp_expired" ? "Ese enlace ya venció. Pide otro." : "No se pudo entrar. Inténtalo de nuevo."); }
-  const back = q.has("code"); if(!back && !LS.get("cuenta", null)) return;
-  try{ const sb = await sbLoad(), {data} = await sb.auth.getSession(); if(back && !data.session){ history.replaceState(null, "", location.pathname); toast("Correo confirmado. Entra con tu contraseña."); authDlg("in"); } }catch(e){ ACC.state = "Sin conexión. Se sincroniza al volver la señal."; renderAccount(); }
+  if(!CLOUD.ok || !LS.get("cuenta", null)) return;
+  try{ await (await sbLoad()).auth.getSession(); }catch(e){ ACC.state = "Sin conexión. Se sincroniza al volver la señal."; renderAccount(); }
 }
 addEventListener("online", async () => { if(LS.get("cuenta", null)){ try{ await sbLoad(); syncNow(); }catch(e){} } });
 document.addEventListener("visibilitychange", () => { if(document.hidden){ if(ACC.t){ clearTimeout(ACC.t); ACC.t = null; syncNow(); } } else if(Date.now()-ACC.at > 6e4) syncNow(); });
