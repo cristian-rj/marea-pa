@@ -87,16 +87,16 @@ function zonesAt(lat, lon){
 
 /* Reglas nacionales vigentes / próximas */
 const NATIONAL_RULES = [
-  { level:"warn", h:"Nuevo marco de pesca deportiva: Decretos Ejecutivos N.° 9 y 10 (10 jun 2026)",
-    p:"El período de adaptación terminó el <b>10 de diciembre de 2026</b>. El marco de ARAP introduce licencias nacionales e internacionales, reporte de capturas y reglas específicas para picudos. Antes de salir, confirma en <b>arap.gob.pa</b> qué licencia te aplica y su tarifa." },
+  { level:"warn", h:"Carné obligatorio, también desde la orilla",
+    p:"Desde el <b>10 de diciembre de 2026</b>, los mayores de 12 años necesitan carné de pesca deportiva (Decreto Ejecutivo 9 de 2026). Pescar sin él, o vencido, se multa con B/. 50 desde la orilla y B/. 100 en bote. El bote necesita además su propia licencia." },
   { level:"stop", h:"Picudos: captura y liberación obligatoria",
     p:"Marlín (azul, negro, rayado, blanco), pez vela, pez lanza y pez espada. Prohibida su explotación comercial y su retención. Si cae uno, <b>libéralo en el agua</b>." },
   { level:"stop", h:"Tortugas marinas: totalmente protegidas",
     p:"Prohibido capturar, cebar o poner en peligro tortugas. Si engancha una accidentalmente, corta lo más cerca posible del anzuelo y libérala." },
   { level:"info", h:"Vedas de camarón y langosta",
     p:"Panamá aplica vedas reproductivas para camarón y langosta. No afectan la pesca con señuelo, pero sí la recolección; verifica fechas vigentes con ARAP." },
-  { level:"info", h:"Pesca recreativa desde la costa",
-    p:"Históricamente no requería licencia personal: la regulación recaía sobre embarcaciones y operadores. <b>El Decreto 9 cambió ese marco</b>, así que no des por hecho que sigues exento; consulta a ARAP." }
+  { level:"warn", h:"Límites diarios y prohibición de venta",
+    p:"Pasarte del límite de captura cuesta B/. 100 y el decomiso. Vender lo pescado por deporte está prohibido: B/. 30 por libra. Consulta con <b>ARAP</b> los límites vigentes por especie antes de retener." }
 ];
 
 /* ============================================================

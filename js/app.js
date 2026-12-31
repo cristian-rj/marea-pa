@@ -33,7 +33,7 @@ const titleOf = f => f.name || f.lat.toFixed(3)+", "+f.lon.toFixed(3);
 /* ============================================================
    Navegación entre secciones
    ============================================================ */
-const VIEWS = [["map","Mapa","map"],["spots","Comparar","trophy"],["log","Bitácora","log"],["guide","Guía","book"],["more","Ajustes","gear"]];
+const VIEWS = [["map","Mapa","map"],["spots","Comparar","trophy"],["log","Bitácora","log"],["guide","Guía","book"],["more","Perfil","user"]];
 $("#nav").innerHTML = VIEWS.map(([k,n,i]) => `<button data-view="${k}">${icon(i)}<span>${n}</span></button>`).join("");
 let VIEW = "map";
 function go(v){
@@ -262,7 +262,7 @@ function tabZona(){
   const rule = (lv,h,p) => `<article class="rule ${lv}">${icon({stop:"stop",warn:"warn",ok:"ok",info:"info"}[lv])}<div><h3>${esc(h)}</h3><p>${p}</p></div></article>`;
   return `<section><div class="sh"><h2>En este punto</h2></div>${F.zones.length ? F.zones.map(z => rule(z.level,z.name,esc(z.text))).join("")
     : rule("ok","Sin zona restringida conocida","No cae dentro de las áreas protegidas ni zonas de exclusión cargadas en la app. Eso no garantiza que puedas pescar: pueden existir reglas municipales, propiedad privada o restricciones portuarias.")}</section>
-  <section><div class="sh"><h2>Reglas nacionales</h2></div>${NATIONAL_RULES.map(r => rule(r.level,r.h,r.p)).join("")}</section>
+  <section><div class="sh"><h2>Reglas nacionales</h2></div>${NATIONAL_RULES.map(r => rule(r.level,r.h,r.p)).join("")}<button class="lnk" data-drules>${icon("id")} Qué carné necesitas y cuánto cuesta</button></section>
   <p class="fine">Los límites del mapa son aproximados. No son cartografía oficial ni asesoría legal. Verifica con ARAP, MiAmbiente y la AMP.</p>`;
 }
 
@@ -313,7 +313,7 @@ function planDlg(w){
     <label class="f">Embarcación o acceso<input name="boat" maxlength="120" value="${esc(last.boat||"")}" placeholder="Panga blanca 23 pies, o desde la roca"></label></form>
     <pre id="pTxt"></pre>
     <div class="fa"><a class="btn solid" id="pWa" target="_blank" rel="noopener">${icon("msg")} Enviar por WhatsApp</a><button class="btn" id="pIcs">${icon("cal")} Al calendario</button><button class="btn" id="pCp">Copiar</button></div>
-    <h3 class="mt">Lleva montado</h3><ul class="dots-l">${c.lures.slice(0,3).map(l => `<li>${esc(l.n)}, en ${esc(l.colors[0][0].toLowerCase())} o ${esc(l.colors[1][0].toLowerCase())}</li>`).join("")}${c.leaders.slice(0,3).map(l => `<li>${esc(l.n)}</li>`).join("")}</ul>
+    <h3 class="mt">Lleva contigo</h3><ul class="dots-l"><li>Carné de pesca deportiva e identificación original. <button class="lnk in" data-mydocs>Mis documentos</button></li></ul><h3 class="mt">Lleva montado</h3><ul class="dots-l">${c.lures.slice(0,3).map(l => `<li>${esc(l.n)}, en ${esc(l.colors[0][0].toLowerCase())} o ${esc(l.colors[1][0].toLowerCase())}</li>`).join("")}${c.leaders.slice(0,3).map(l => `<li>${esc(l.n)}</li>`).join("")}</ul>
     <button class="link" data-chk>Abrir la lista de salida ${icon("right")}</button>`);
   const upd = () => { const f = $("#fP"), o = {who:f.who.value.trim(), ret:f.ret.value, boat:f.boat.value.trim()}, t = planText(w,o); LS.set("plan", {who:o.who, boat:o.boat}); $("#pTxt").textContent = t; $("#pWa").href = "https://wa.me/?text="+encodeURIComponent(t); return t; };
   upd(); $("#fP").oninput = upd; $("#fP").onsubmit = e => e.preventDefault(); $("#pCp").onclick = () => copy(upd());
@@ -472,14 +472,16 @@ let installEv = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEv = e; if(VIEW === "more") renderMore(); });
 function renderMore(){
   const seg = (k, o) => `<div class="seg" role="group">${o.map(([v,n]) => `<button data-pref="${k}" data-v="${v}" aria-pressed="${PREFS[k]===v}">${n}</button>`).join("")}</div>`;
-  $("#v-more").innerHTML = `<div class="wrap narrow"><header class="vh"><h1>Ajustes</h1></header>
+  $("#v-more").innerHTML = `<div class="wrap narrow"><header class="vh"><h1>Perfil</h1></header>
+  <section class="set docs" id="docs"></section>
   <section class="set"><h2>Unidades</h2><div><span>Viento</span>${seg("wind",[["kmh","km/h"],["kn","Nudos"],["mph","mph"]])}</div><div><span>Alturas</span>${seg("height",[["m","Metros"],["ft","Pies"]])}</div><div><span>Temperatura</span>${seg("temp",[["c","°C"],["f","°F"]])}</div>
     <div><label for="boat">Velocidad de tu embarcación</label><span class="num"><input id="boat" type="number" min="1" max="60" value="${PREFS.boat}"> nudos</span></div></section>
   ${installEv ? `<section class="set"><h2>Instalar</h2><p>Ponla en tu pantalla de inicio y consulta el último pronóstico aunque no tengas señal.</p><button class="btn solid" id="inst">${icon("download")} Instalar Marea PA</button></section>` : ""}
-  <section class="set"><h2>Tus datos</h2><p>Spots, capturas y fotos viven sólo en este dispositivo. Haz una copia antes de cambiar de teléfono o borrar datos del navegador.</p><div class="fa"><button class="btn" id="bk">${icon("download")} Descargar copia</button><label class="btn">${icon("upload")} Restaurar copia<input type="file" id="rs" accept="application/json,.json" hidden></label></div></section>
+  <section class="set"><h2>Tus datos</h2><p>Spots, capturas y fotos viven sólo en este dispositivo. La copia no incluye tus documentos. Haz una copia antes de cambiar de teléfono o borrar datos del navegador.</p><div class="fa"><button class="btn" id="bk">${icon("download")} Descargar copia</button><label class="btn">${icon("upload")} Restaurar copia<input type="file" id="rs" accept="application/json,.json" hidden></label></div></section>
   <section class="set"><h2>Cómo leer el pronóstico</h2><p>El puntaje de 0 a 100 combina movimiento de agua, luz, amplitud, luna, período solunar y clima. Es una guía basada en reglas, no una garantía de picada. Si el viento, la ola o una tormenta hacen peligroso salir, el puntaje se limita a 30.</p>
     <p>La marea se calcula en tu teléfono con las constantes de las estaciones de Panamá, sobre el nivel medio del mar. En esteros y bahías cerradas puede desviarse. Viento, lluvia y olas vienen de un modelo de unos 25 km: no ve brisas ni chubascos muy locales. <b>Contrasta con la tabla oficial y no lo uses para navegar.</b></p></section>
   <section class="set"><h2>Fuentes</h2><p>Viento, lluvia, olas y agua: modelos GFS y GFS-Wave de <a href="https://www.noaa.gov" target="_blank" rel="noopener">NOAA</a>${NOAA.D ? `, corrida del ${fmtIso(utcToPA(NOAA.D.run)).replace("T"," a las ")}` : ""}. ${OPEN_METEO ? `Corriente y respaldo: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. ` : ""}Marea: constantes de NOAA CO-OPS y <a href="https://doi.org/10.17882/109129" target="_blank" rel="noopener">TICON-4</a> (CC BY 4.0), motor <a href="https://openwaters.io/tides/slackwater/" target="_blank" rel="noopener">Slackwater</a>. Identificador: <a href="https://huggingface.co/imageomics/bioclip" target="_blank" rel="noopener">BioCLIP</a>, ajustado con fotos abiertas de iNaturalist. Poblados: <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0). Mapas: OpenStreetMap, Esri y OpenSeaMap. Costa: Natural Earth. Iconos: Lucide.</p></section></div>`;
+  renderDocs();
   $("#boat").onchange = e => { PREFS.boat = clamp(+e.target.value||15,1,60); e.target.value = PREFS.boat; savePrefs(); renderMeasureBox(); };
   $("#bk").onclick = () => download("marea-pa-copia.json","application/json",JSON.stringify({app:"marea-pa", v:1, spots:savedSpots, catches:CATCHES}));
   $("#rs").onchange = e => restore(e.target.files[0]);
@@ -572,7 +574,10 @@ $("#btnGeo").addEventListener("click", async () => { try{ const p = await locate
    ============================================================ */
 let rz = null;
 addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { setSnap(snap); if(WXMAP.ok) WXMAP.map.invalidateSize(); if(F && TAB === "pronostico" && VIEW === "map") drawDay(); }, 180); });
+function openDocs(){ if(dlg.open) dlg.close(); go("more"); $("#v-more").scrollTop = 0; }
+document.addEventListener("click", e => { if(e.target.closest("[data-mydocs]")) openDocs(); });
 function fromHash(){
+  if(location.hash === "#docs"){ frameCountry(); renderHome(); openDocs(); return true; }
   const h = new URLSearchParams(location.hash.slice(1)), p = (h.get("p")||"").split(",").map(Number);
   if(p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180){ selectPoint(p[0],p[1],(h.get("n")||"").slice(0,60)||null); return true; }
 }
@@ -581,7 +586,7 @@ addEventListener("hashchange", fromHash);
 document.addEventListener("visibilitychange", () => { if(!document.hidden && F && Date.now()-F.at > FRESH && !dlg.open) selectPoint(F.lat,F.lon,F.name,{keepTab:true}); });
 
 (async () => {
-  await loadSaved(); go("map"); setSnap("mid"); initMap(selectPoint); drawSpots(selectPoint); loadCatches(); pruneCache();
+  await loadSaved(); go("map"); setSnap("mid"); initMap(selectPoint); drawSpots(selectPoint); loadCatches(); pruneCache(); vaultScan().then(() => { if(VIEW === "more") renderDocs(); });
   if(!fromHash()){ frameCountry(); renderHome(); }
   if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
