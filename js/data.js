@@ -90,13 +90,17 @@ const NATIONAL_RULES = [
   { level:"warn", h:"Carné obligatorio, también desde la orilla",
     p:"Desde el <b>10 de diciembre de 2026</b>, los mayores de 12 años necesitan carné de pesca deportiva (Decreto Ejecutivo 9 de 2026). Pescar sin él, o vencido, se multa con B/. 50 desde la orilla y B/. 100 en bote. El bote necesita además su propia licencia." },
   { level:"stop", h:"Picudos: captura y liberación obligatoria",
-    p:"Marlín (azul, negro, rayado, blanco), pez vela, pez lanza y pez espada. Prohibida su explotación comercial y su retención. Si cae uno, <b>libéralo en el agua</b>." },
+    p:"Marlín, pez vela, pez lanceta y pez espada. <b>Libéralos sin sacarlos del agua</b>: retenerlos, o sacarlos para una foto, se multa con B/. 1,000 a 3,000. Con carnada natural usa anzuelo circular." },
+  { level:"stop", h:"Pez gallo y cubera del Caribe: siempre se liberan",
+    p:"Retenerlos se multa con B/. 500. Si uno muere, se devuelve al mar y se reporta a ARAP. Del <b>sábalo real</b> sólo puedes retener 1 por bote y día." },
+  { level:"stop", h:"Tiburones y rayas: prohibido pescarlos",
+    p:"Si cae uno, suéltalo de inmediato, sin sacarlo del todo del agua. Retenerlo se multa con B/. 500." },
   { level:"stop", h:"Tortugas marinas: totalmente protegidas",
     p:"Prohibido capturar, cebar o poner en peligro tortugas. Si engancha una accidentalmente, corta lo más cerca posible del anzuelo y libérala." },
   { level:"info", h:"Vedas de camarón y langosta",
     p:"Panamá aplica vedas reproductivas para camarón y langosta. No afectan la pesca con señuelo, pero sí la recolección; verifica fechas vigentes con ARAP." },
   { level:"warn", h:"Límites diarios y prohibición de venta",
-    p:"Pasarte del límite de captura cuesta B/. 100 y el decomiso. Vender lo pescado por deporte está prohibido: B/. 30 por libra. Consulta con <b>ARAP</b> los límites vigentes por especie antes de retener." }
+    p:"Puedes retener hasta <b>25 peces por bote y día</b>, o 15 en salida turística. Pasarte se multa con B/. 100 (500 en turística) y decomiso. Vender lo pescado está prohibido: B/. 30 por libra. Conserva los filetes con piel, para que se reconozca la especie." }
 ];
 
 /* ============================================================
@@ -131,7 +135,7 @@ const SPECIES = {
   macarela:   {fig:"chub", coast:"pac", n:"Macarela / caballa", sci:"Scomber japonicus", toothy:false, layer:"media", tier:"fluoro_l", note:"Excelente carnada viva si la sacas primero."},
   machete:    {fig:"ladyfish", coast:"pac", n:"Machete / chaparra", sci:"Elops affinis", toothy:false, layer:"superficie-media", tier:"fluoro_m", note:"Salta mucho, boca dura; clavadas firmes."},
   aguja:      {fig:"needle", coast:"ambas", n:"Aguja / agujón (marao)", sci:"Strongylura exilis · Tylosurus spp.", toothy:false, layer:"superficie", tier:"fluoro_l", note:"Pico óseo con dientes finos: escupe el anzuelo una y otra vez. El truco es la madeja de nylon deshilachado, que se le enreda en los dientes sin necesidad de clavar. Ojo al manipularlo, el pico hiere."},
-  gallo:      {fig:"rooster", coast:"pac", n:"Gallo (roosterfish)", sci:"Nematistius pectoralis", toothy:false, layer:"superficie", tier:"fluoro_h", note:"Caza en la rompiente. Captura y liberación recomendada."},
+  gallo:      {fig:"rooster", coast:"pac", n:"Gallo (roosterfish)", sci:"Nematistius pectoralis", toothy:false, layer:"superficie", tier:"fluoro_h", note:"Caza en la rompiente. Liberación obligatoria."},
   mero:       {fig:"grouper", coast:"ambas", n:"Mero", sci:"Epinephelus spp.", toothy:false, layer:"fondo", tier:"fluoro_xh", note:"Fondo duro y cuevas. Levántalo rápido o lo pierdes."},
   atun:       {fig:"tuna", coast:"pac", n:"Atún aleta amarilla", sci:"Thunnus albacares", toothy:false, layer:"media-superficie", tier:"fluoro_h", note:"Sigue manchas de carnada y aves. Requiere lance largo."},
   bonito:     {fig:"skipjack", coast:"pac", n:"Bonito / barrilete", sci:"Katsuwonus / Euthynnus", toothy:false, layer:"media-superficie", tier:"fluoro_m", note:"Velocísimo, gran carnada para pargo grande."},
