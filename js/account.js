@@ -176,7 +176,7 @@ function authDlg(mode, who = ""){
   authForm("Entrar", fUser("Usuario o correo", who, 'maxlength="120"')+fPass(), "Entrar", async f => { await enter(f.user.value.trim(), f.pass.value); dlg.close(); toast("Ya estás dentro"); });
   $("#aX").innerHTML = `<div class="lnks"><button class="lnk" id="aSw">Crear una cuenta</button><button class="lnk" id="aFo">Olvidé mi contraseña</button></div>`;
   $("#aSw").onclick = () => authDlg("up");
-  $("#aFo").onclick = () => { openDlg("Olvidé mi contraseña", `<p>Todavía no enviamos correos para recuperarla. Si tu sesión sigue abierta en otro teléfono, cámbiala allí: Perfil, Cambiar contraseña.</p><p class="mt">Los spots y capturas de este teléfono siguen aquí aunque no entres.</p><div class="fa"><button class="btn solid" id="aBk">Volver</button></div>`); $("#aBk").onclick = () => authDlg("in"); };
+  $("#aFo").onclick = () => { openDlg("Olvidé mi contraseña", `<p>Todavía no enviamos correos para recuperarla. Si tu sesión sigue abierta en otro teléfono, cámbiala allí: Perfil, Cambiar contraseña.</p><p style="margin-top:10px">Los spots y capturas de este teléfono siguen aquí aunque no entres.</p><div class="fa"><button class="btn solid" id="aBk">Volver</button></div>`); $("#aBk").onclick = () => authDlg("in"); };
 }
 const newPassDlg = () => authForm("Cambiar contraseña", fPass(2), "Guardar", async f => { must(await ACC.sb.auth.updateUser({password:f.pass.value})); dlg.close(); toast("Contraseña cambiada"); });
 function outDlg(){
