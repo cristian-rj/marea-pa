@@ -9,6 +9,7 @@ Planificador de pesca costera para Panamá. Toca un punto del mar y te dice cuá
 - **Pronóstico de 7 días**: marea, períodos solunares, fase lunar y tabla cada 3 horas.
 - **Tabla de mareas** de cualquier mes, calculada en el teléfono y sin internet.
 - **Identificar un pez por foto**: 84 especies, en el propio teléfono; la foto no se envía.
+- **Mis documentos**: carné de pesca, cédula, carné de residente o pasaporte, cifrados en el teléfono con PIN y disponibles sin señal. Avisa antes del vencimiento.
 - **Comparar spots**: tus lugares y los clásicos, ordenados por su mejor tramo de cada día.
 - **Bitácora**: capturas con foto que registran solas la marea, el viento y la luna; patrones y exportación CSV.
 - **Planear salida**: mensaje para WhatsApp, evento de calendario con aviso y lista de salida.
@@ -26,6 +27,7 @@ Sitio estático, sin compilación ni dependencias que instalar. GitHub Pages lo 
 | `js/sources.js` | Marea armónica y lectura del archivo de NOAA |
 | `js/store.js` | Ajustes, spots, capturas, caché y red. Interruptor `OPEN_METEO` |
 | `js/fishid.js`, `js/fishid.worker.js` | Identificador de peces |
+| `js/docs.js` | Cartera de documentos cifrada |
 | `data/` | Costa, constantes de marea, poblados y clasificador de peces |
 | `tools/noaa.py` | Genera el pronóstico propio desde los modelos abiertos de NOAA |
 | `js/map.js` | Mapa, capas animadas y medición |
@@ -46,6 +48,14 @@ Mientras ese archivo no exista, o si deja de cubrir los dos días siguientes, la
 El codificador de imagen es [BioCLIP](https://huggingface.co/imageomics/bioclip) en [ONNX int8](https://huggingface.co/TomHarteveld/bioclip-vision-onnx) (89 MB, descargado de Hugging Face sólo si el usuario lo pide, con versión fija y huella SHA-256 verificada). Encima lleva un clasificador lineal propio de 84 especies, `data/fish-id.json`, ajustado con 3538 fotos abiertas de iNaturalist (`tools/fotos-peces.json`).
 
 Medido con 1067 fotos de 2025 y 2026 que no se usaron en el ajuste, sabiendo la costa: acierta a la primera el 75 % y entre tres opciones el 90 %. Cuando dice "Muy probable" (47 % de las fotos) acierta el 98 %. Varias corvinas y róbalos tienen muy pocas fotos de referencia: ahí es menos fiable.
+
+## Mis documentos
+
+Las fotos y los números se cifran con AES-GCM. La llave es aleatoria y se guarda envuelta con otra derivada del PIN (PBKDF2, 600 000 vueltas). Nada se envía a un servidor ni entra en la copia de seguridad. Quedan sin cifrar sólo el tipo de documento y la fecha de vencimiento, para poder avisar.
+
+Límites: un PIN numérico protege frente a quien toma el teléfono, no frente a un análisis forense del dispositivo. Si se olvida, los documentos no se recuperan. Todas las páginas de `cristian-rj.github.io` comparten almacenamiento en el navegador; un dominio propio separaría la app del resto.
+
+Las reglas del carné salen del [Decreto Ejecutivo 9 de 2026](https://camaramaritima.org.pa/legal/decreto-ejecutivo-9-2026/). La transcripción consultada no incluye los límites de captura por especie (artículos 19 a 21) ni los anexos I a III.
 
 ## Desarrollo
 
