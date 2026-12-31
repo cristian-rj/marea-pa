@@ -9,7 +9,7 @@ const LS = {
   set(k, v){ try{ localStorage.setItem("marea."+k, JSON.stringify(v)); return true; }catch(e){ return false; } }
 };
 
-const PREFS = Object.assign({wind:"kmh", height:"m", temp:"c", boat:15, base:"oscuro", zones:true, marks:true, catches:true}, LS.get("prefs", {}));
+const PREFS = Object.assign({wind:"kmh", height:"m", temp:"c", boat:15, trip:"dep", base:"oscuro", zones:true, marks:true, catches:true}, LS.get("prefs", {}));
 const savePrefs = () => LS.set("prefs", PREFS);
 
 /* ---------- Unidades ---------- */

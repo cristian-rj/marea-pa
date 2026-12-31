@@ -10,6 +10,7 @@ Planificador de pesca costera para Panamá. Toca un punto del mar y te dice cuá
 - **Tabla de mareas** de cualquier mes, calculada en el teléfono y sin internet.
 - **Identificar un pez por foto**: 84 especies, en el propio teléfono; la foto no se envía.
 - **Mis documentos**: carné de pesca, cédula, carné de residente o pasaporte, cifrados en el teléfono con PIN y disponibles sin señal. Avisa antes del vencimiento.
+- **Límites y reporte**: avisa de las especies de liberación obligatoria y del máximo por bote y día, y prepara un reporte de capturas en PDF o CSV.
 - **Comparar spots**: tus lugares y los clásicos, ordenados por su mejor tramo de cada día.
 - **Bitácora**: capturas con foto que registran solas la marea, el viento y la luna; patrones y exportación CSV.
 - **Planear salida**: mensaje para WhatsApp, evento de calendario con aviso y lista de salida.
@@ -28,6 +29,7 @@ Sitio estático, sin compilación ni dependencias que instalar. GitHub Pages lo 
 | `js/store.js` | Ajustes, spots, capturas, caché y red. Interruptor `OPEN_METEO` |
 | `js/fishid.js`, `js/fishid.worker.js` | Identificador de peces |
 | `js/docs.js` | Cartera de documentos cifrada |
+| `js/rules.js` | Reglas de captura y reporte |
 | `data/` | Costa, constantes de marea, poblados y clasificador de peces |
 | `tools/noaa.py` | Genera el pronóstico propio desde los modelos abiertos de NOAA |
 | `js/map.js` | Mapa, capas animadas y medición |
@@ -55,7 +57,14 @@ Las fotos y los números se cifran con AES-GCM. La llave es aleatoria y se guard
 
 Límites: un PIN numérico protege frente a quien toma el teléfono, no frente a un análisis forense del dispositivo. Si se olvida, los documentos no se recuperan. Todas las páginas de `cristian-rj.github.io` comparten almacenamiento en el navegador; un dominio propio separaría la app del resto.
 
-Las reglas del carné salen del [Decreto Ejecutivo 9 de 2026](https://camaramaritima.org.pa/legal/decreto-ejecutivo-9-2026/). La transcripción consultada no incluye los límites de captura por especie (artículos 19 a 21) ni los anexos I a III.
+## Reglas de pesca
+
+Salen de los [Decretos Ejecutivos 9 y 10 de 2026](https://s3-legispan.asamblea.gob.pa/legispan/GACETAS/2020/2026/30543-E_2026.pdf) (Gaceta Oficial 30543-E) y están en `js/rules.js`, `js/data.js` y `js/docs.js`.
+
+- Hasta 25 peces retenidos por bote y día, o 15 en salida turística. No hay tallas mínimas en los decretos: ARAP puede fijarlas por resolución, así que conviene revisar las novedades.
+- Liberación obligatoria: picudos, pez gallo, cubera del Caribe, tiburones y rayas. Sábalo real: 1 por bote y día.
+- El pez espada aparece con 1 permitido en el Decreto 9 y como liberación obligatoria en el Decreto 10, específico de picudos. La app aplica el más estricto.
+- El reporte reúne los datos que piden los decretos, pero no se envía a ARAP: no encontramos publicado su canal digital ni un formato oficial. La app sólo cuenta lo que anota su usuario, no lo de todo el bote.
 
 ## Desarrollo
 

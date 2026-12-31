@@ -249,11 +249,11 @@ function tabPesca(){
     <article class="card"><header><h3>Cómo montarlos</h3></header><p>Lleva 3 o 4 bajos ya montados de 30 a 40 cm en el chaleco, unidos al multifilamento con nudo FG o con una microswivel de calidad. Así cambias de configuración en 30 segundos cuando entra pez con dientes.</p>
     <p class="mini">El fluorocarbono grueso resiste roce y dientes ocasionales sin espantar como el alambre. El cable de acero es innegociable con sierra grande, wahoo, macarela rey y picúa.</p></article></div></section>`;
 }
-const spRow = sp => `<button class="sp" data-sp="${sp.key}">${fishSVG(SPECIES[sp.key].fig)}<span><b>${esc(sp.n)}</b><small>${esc(sp.sci)}</small></span>${sp.toothy?`<em class="cut">Corta línea</em>`:""}${icon("right")}</button>`;
+const spRow = sp => `<button class="sp" data-sp="${sp.key}">${fishSVG(SPECIES[sp.key].fig)}<span><b>${esc(sp.n)}</b><small>${esc(sp.sci)}</small></span>${(r => r ? `<em class="cut">${r.keep ? "Máx. 1" : "Liberar"}</em>` : sp.toothy?`<em class="cut">Corta línea</em>`:"")(ruleFor({sp:sp.key}))}${icon("right")}</button>`;
 function speciesDlg(k){
   const s = SPECIES[k], t = LEADER_TIERS[s.tier], n = CATCHES.filter(c => c.sp === k).length;
   openDlg(s.n, `<div class="sp-hero">${fishSVG(s.fig)}</div><p class="sci">${esc(s.sci)}</p><p>${esc(s.note)}</p>
-    <dl class="dl"><dt>Dónde anda</dt><dd>${esc(cap(s.layer.replace("-"," y ")))}</dd><dt>Vertiente</dt><dd>${{pac:"Pacífico",car:"Caribe",ambas:"Pacífico y Caribe"}[s.coast]}</dd><dt>Bajo de línea</dt><dd><b>${esc(t.n)}</b><br>${esc(t.why)}</dd><dt>En tu bitácora</dt><dd>${n ? n+(n===1?" captura":" capturas") : "Todavía ninguna"}</dd></dl>
+    <dl class="dl"><dt>Dónde anda</dt><dd>${esc(cap(s.layer.replace("-"," y ")))}</dd><dt>Vertiente</dt><dd>${{pac:"Pacífico",car:"Caribe",ambas:"Pacífico y Caribe"}[s.coast]}</dd><dt>Bajo de línea</dt><dd><b>${esc(t.n)}</b><br>${esc(t.why)}</dd><dt>Norma</dt><dd>${(r => !r ? "Cuenta para el límite de 25 por bote y día (15 en salida turística)." : r.keep ? "Se pesca y se libera. Puedes retener 1 por bote y día, sin venderlo." : "<b>Liberación obligatoria.</b> Si muere, se devuelve al mar y se reporta.")(ruleFor({sp:k}))}${k==="cubera"?" La cubera del Caribe es de liberación obligatoria.":""}</dd><dt>En tu bitácora</dt><dd>${n ? n+(n===1?" captura":" capturas") : "Todavía ninguna"}</dd></dl>
     <div class="fa"><button class="btn solid" data-newcatch="${k}">${icon("plus")} Anotar captura</button></div>`);
 }
 
@@ -359,24 +359,25 @@ const fmtWhen = iso => { const d = parseLocal(iso); return `${DOW[d.getDay()]} $
 const sizeOf = c => [c.len && c.len+" cm", c.kg && c.kg+" kg"].filter(Boolean).join(", ");
 function tally(fn){ const m = new Map(); for(const c of CATCHES){ const k = fn(c); if(k) m.set(k,(m.get(k)||0)+1); } return [...m].sort((a,b) => b[1]-a[1]); }
 function renderLog(){
-  const n = CATCHES.length, el = $("#v-log"), big = CATCHES.filter(c => c.kg).sort((a,b) => b.kg-a.kg)[0];
+  const n = CATCHES.length, N = CATCHES.reduce((a,c) => a+qtyOf(c), 0), today = dayKey(nowPA()), kept = keptOn(CATCHES, today), max = dayLimit(PREFS.trip), el = $("#v-log"), big = CATCHES.filter(c => c.kg).sort((a,b) => b.kg-a.kg)[0];
   const phase = tally(c => c.cond && (c.cond.rising ? "Marea subiendo" : "Marea bajando")), lures = tally(c => c.lure && LURES[c.lure] && LURES[c.lure].n), hours = tally(c => { const h = parseLocal(c.when).getHours(); return h < 5 || h >= 20 ? "Noche" : h < 9 ? "Amanecer (5 a 9)" : h < 16 ? "Pleno día (9 a 16)" : "Atardecer (16 a 20)"; });
   el.innerHTML = `<div class="wrap"><header class="vh row"><div><h1>Bitácora</h1><p>Cada captura guarda sola la marea, la luna y el viento de ese momento.</p></div><button class="btn solid" data-new>${icon("plus")} Anotar captura</button></header>
-  ${n ? `<div class="stats four"><div class="stat"><span class="k">Capturas</span><b>${n}</b></div><div class="stat"><span class="k">Especies</span><b>${tally(spName).length}</b></div><div class="stat"><span class="k">Liberadas</span><b>${Math.round(CATCHES.filter(c=>c.rel).length/n*100)}%</b></div><div class="stat"><span class="k">Mayor</span><b>${big?big.kg+" kg":"—"}</b><small>${big?esc(spName(big)):"Anota el peso"}</small></div></div>
+  ${n ? `<div class="stats four"><div class="stat"><span class="k">Capturas</span><b>${N}</b></div><div class="stat"><span class="k">Especies</span><b>${tally(spName).length}</b></div><div class="stat"><span class="k">Liberadas</span><b>${Math.round(CATCHES.filter(c=>c.rel).reduce((a,c) => a+qtyOf(c), 0)/N*100)}%</b></div><div class="stat"><span class="k">Mayor</span><b>${big?big.kg+" kg":"—"}</b><small>${big?esc(spName(big)):"Anota el peso"}</small></div></div>
+    ${CATCHES.some(c => dayOf(c) === today) ? `<div class="lim ${kept > max ? "stop" : kept >= max-5 ? "warn" : ""}"><span>Retenidos hoy</span><b>${kept} de ${max}</b><i><u style="width:${Math.min(100,kept/max*100)}%"></u></i><small>Límite por bote y día. Suma lo que retengan los demás a bordo.</small></div>` : ""}
     <section class="pat"><h2>Tu patrón</h2>${n < 5 ? `<p class="mini">Con ${5-n} ${5-n===1?"captura más":"capturas más"} empiezo a mostrarte a qué hora, con qué marea y con qué señuelo te funciona.</p>` : `<div class="g3"><div><h3>Hora</h3>${hbars(hours,"capturas")}</div><div><h3>Marea</h3>${phase.length?hbars(phase,"capturas"):emptyMsg("Sin datos de marea.")}</div><div><h3>Señuelo</h3>${lures.length?hbars(lures.slice(0,5),"capturas"):emptyMsg("Anota el señuelo.")}</div></div>`}</section>
-    <div class="catches">${CATCHES.map(c => `<button class="catch" data-c="${esc(c.id)}"><span class="ph-img">${c.photo?`<img src="${esc(c.photo)}" alt="" loading="lazy">`:c.sp&&SPECIES[c.sp]?fishSVG(SPECIES[c.sp].fig):icon("fish")}</span><span class="ci"><b>${esc(spName(c))}</b><small>${esc([sizeOf(c), c.place].filter(Boolean).join(" · "))}</small><small>${fmtWhen(c.when)}</small></span>${c.rel?`<em>Liberado</em>`:""}</button>`).join("")}</div>
-    <div class="fa"><button class="btn" data-csv>${icon("download")} Exportar a Excel (CSV)</button></div>`
+    <div class="catches">${CATCHES.map(c => `<button class="catch" data-c="${esc(c.id)}"><span class="ph-img">${c.photo?`<img src="${esc(c.photo)}" alt="" loading="lazy">`:c.sp&&SPECIES[c.sp]?fishSVG(SPECIES[c.sp].fig):icon("fish")}</span><span class="ci"><b>${esc(spName(c))}${qtyOf(c) > 1 ? " ×"+qtyOf(c) : ""}</b><small>${esc([sizeOf(c), c.place].filter(Boolean).join(" · "))}</small><small>${fmtWhen(c.when)}</small></span>${c.dead?`<em>Devuelto</em>`:c.rel?`<em>Liberado</em>`:""}</button>`).join("")}</div>
+    <div class="fa"><button class="btn solid" data-rep>${icon("checks")} Reporte para ARAP</button><button class="btn" data-csv>${icon("download")} Exportar a Excel (CSV)</button></div>`
   : `<div class="zero">${fishSVG("rooster")}<h2>Tu primera captura va aquí</h2><p>Anota especie, talla, señuelo y foto. Se queda en tu teléfono: tus spots no los ve nadie.</p><button class="btn solid" data-new>${icon("plus")} Anotar captura</button></div>`}</div>`;
 }
-$("#v-log").addEventListener("click", e => { const t = e.target.closest("[data-new],[data-c],[data-csv]"); if(!t) return;
-  if(t.dataset.c) catchDlg(t.dataset.c); else if("new" in t.dataset) catchForm(); else exportCSV(); });
+$("#v-log").addEventListener("click", e => { const t = e.target.closest("[data-new],[data-c],[data-csv],[data-rep]"); if(!t) return;
+  if(t.dataset.c) catchDlg(t.dataset.c); else if("new" in t.dataset) catchForm(); else if("rep" in t.dataset) reportDlg(); else exportCSV(); });
 document.addEventListener("click", e => { const t = e.target.closest("[data-newcatch]"); if(t) catchForm(null, t.dataset.newcatch); });
 
 function catchDlg(id){
   const c = CATCHES.find(x => x.id === id); if(!c) return; const k = c.cond;
   openDlg(spName(c), `${c.photo?`<img class="full" src="${esc(c.photo)}" alt="Foto de la captura">`:c.sp&&SPECIES[c.sp]?`<div class="sp-hero">${fishSVG(SPECIES[c.sp].fig)}</div>`:""}
     <dl class="dl"><dt>Cuándo</dt><dd>${fmtWhen(c.when)}</dd>${c.place?`<dt>Dónde</dt><dd>${esc(c.place)}</dd>`:""}${sizeOf(c)?`<dt>Talla</dt><dd>${esc(sizeOf(c))}</dd>`:""}${c.lure&&LURES[c.lure]?`<dt>Señuelo</dt><dd>${esc(LURES[c.lure].n)}</dd>`:""}
-    <dt>Destino</dt><dd>${c.rel?"Liberado":"Retenido"}</dd>${k?`<dt>Condiciones</dt><dd>Marea ${U.tide(k.tide)}, ${k.rising?"subiendo":"bajando"}. Viento ${U.wind(k.wind)}, olas ${U.wave(k.wave)}. Actividad ${k.score}/100.</dd>`:""}<dt>Luna</dt><dd>${moonInfo(parseLocal(c.when)).name}</dd>${c.notes?`<dt>Notas</dt><dd>${esc(c.notes)}</dd>`:""}</dl>
+    ${qtyOf(c) > 1?`<dt>Cantidad</dt><dd>${qtyOf(c)}</dd>`:""}<dt>Destino</dt><dd>${fateOf(c)}</dd>${k?`<dt>Condiciones</dt><dd>Marea ${U.tide(k.tide)}, ${k.rising?"subiendo":"bajando"}. Viento ${U.wind(k.wind)}, olas ${U.wave(k.wave)}. Actividad ${k.score}/100.</dd>`:""}<dt>Luna</dt><dd>${moonInfo(parseLocal(c.when)).name}</dd>${c.notes?`<dt>Notas</dt><dd>${esc(c.notes)}</dd>`:""}</dl>${noticeHTML(catchNotices(c, CATCHES, PREFS.trip).filter(x => x.lv !== "info"))}
     <div class="fa">${Number.isFinite(c.lat)?`<button class="btn" id="cSee">${icon("map")} Ver el punto</button>`:""}<button class="btn" id="cEd">${icon("edit")} Editar</button><button class="btn danger" id="cDel">${icon("trash")} Eliminar</button></div>`);
   if($("#cSee")) $("#cSee").onclick = () => { dlg.close(); selectPoint(c.lat,c.lon,c.place||null,{open:true}); };
   $("#cEd").onclick = () => catchForm(c);
@@ -403,32 +404,41 @@ function catchForm(c, spKey, pre = {}){
   const e = c || {}, spots = allSpots(), here = F && {n:titleOf(F), lat:F.lat, lon:F.lon};
   const places = [...(c && Number.isFinite(c.lat) ? [{n:c.place||"Punto original", lat:c.lat, lon:c.lon}] : []), ...(here ? [here] : []), ...spots.filter(s => !(here && sameSpot(s,here.lat,here.lon)))];
   const sel = e.sp || spKey || "", order = Object.keys(SPECIES).sort((a,b) => SPECIES[a].n.localeCompare(SPECIES[b].n,"es"));
-  let photo = e.photo || pre.photo || null; const oth = c ? !e.sp : !!pre.other;
+  let photo = e.photo || pre.photo || null; const oName = e.spOther||pre.other||"", oth = c ? !e.sp : !!pre.other, other0 = oth && !REG_EXTRA.some(r => r.n===oName);
   openDlg(c ? "Editar captura" : "Anotar captura", `<form id="fC">
-    <label class="f">Especie<select name="sp" required><option value="">Elige una</option>${order.map(k => `<option value="${k}" ${k===sel?"selected":""}>${esc(SPECIES[k].n)}</option>`).join("")}<option value="_" ${oth?"selected":""}>Otra</option></select></label>
-    <label class="f" id="oth" ${oth?"":"hidden"}>Nombre de la especie<input name="spOther" maxlength="60" value="${esc(e.spOther||pre.other||"")}"></label>
+    <label class="f">Especie<select name="sp" required><option value="">Elige una</option>${order.map(k => `<option value="${k}" ${k===sel?"selected":""}>${esc(SPECIES[k].n)}</option>`).join("")}<optgroup label="Liberación obligatoria">${REG_EXTRA.map(r => `<option ${oth&&oName===r.n?"selected":""}>${r.n}</option>`).join("")}</optgroup><option value="_" ${oth&&!REG_EXTRA.some(r => r.n===oName)?"selected":""}>Otra</option></select></label>
+    <label class="f" id="oth" ${other0?"":"hidden"}>Nombre de la especie<input name="spOther" maxlength="60" value="${esc(oName)}"></label>
+    <div id="fN" aria-live="polite"></div>
+    <div class="g2"><label class="f">Destino<select name="fate">${[["keep","Lo retuve"],["rel","Lo liberé vivo"],["dead","Lo devolví muerto"]].map(([k,n]) => `<option value="${k}" ${k===(e.dead?"dead":e.rel?"rel":"keep")?"selected":""}>${n}</option>`).join("")}</select></label><label class="f">Cantidad<input name="qty" type="number" inputmode="numeric" min="1" max="99" step="1" value="${qtyOf(e)}"></label></div>
     <div class="g2"><label class="f">Largo (cm)<input name="len" type="number" inputmode="decimal" min="0" max="600" step="any" value="${e.len||""}"></label><label class="f">Peso (kg)<input name="kg" type="number" inputmode="decimal" min="0" max="900" step="any" value="${e.kg||""}"></label></div>
     <div class="g2"><label class="f">Fecha y hora<input name="when" type="datetime-local" required value="${e.when||fmtIso(nowPA())}" max="${fmtIso(nowPA())}"></label>
     <label class="f">Señuelo<select name="lure"><option value="">Sin anotar</option>${Object.keys(LURES).map(k => `<option value="${k}" ${k===e.lure?"selected":""}>${esc(LURES[k].n)}</option>`).join("")}</select></label></div>
     <label class="f">Lugar<select name="pl">${places.map((p,i) => `<option value="${i}">${esc(p.n)}</option>`).join("")}<option value="gps">Mi ubicación (GPS)</option><option value="no" ${c&&!Number.isFinite(c.lat)?"selected":""}>No guardar lugar</option></select></label>
     <label class="photo"><input type="file" name="photo" accept="image/*"><span id="phP">${photo?`<img src="${esc(photo)}" alt="Foto actual">`:`${icon("camera")} Añadir foto`}</span></label><div id="fId" class="idbox"></div>
     <label class="f">Notas<textarea name="notes" rows="2" maxlength="600" placeholder="Profundidad, color, qué hizo…">${esc(e.notes||"")}</textarea></label>
-    <label class="ck"><input type="checkbox" name="rel" ${e.rel?"checked":""}> Lo liberé</label>
     <div class="fa"><button class="btn solid">Guardar captura</button></div></form>`);
   const f = $("#fC");
-  f.sp.onchange = () => $("#oth").hidden = f.sp.value !== "_";
+  const isKey = v => Object.hasOwn(SPECIES, v), who = () => isKey(f.sp.value) ? {sp:f.sp.value, spOther:null} : {sp:null, spOther:f.sp.value === "_" ? f.spOther.value.trim() : f.sp.value||null};
+  let fateSet = !!c;                                                 // si el usuario ya eligió destino, no se lo cambio
+  const at = () => { const p = places[+f.pl.value]; return p ? {lat:p.lat, lon:p.lon} : {}; };
+  const notice = () => { const x = {...who(), ...at(), id:e.id, when:f.when.value, qty:f.qty.value}, r = ruleFor(x);
+    if(!fateSet) f.fate.value = r && r.keep === 0 ? "rel" : "keep";
+    $("#fN").innerHTML = x.sp || x.spOther ? noticeHTML(catchNotices({...x, rel:f.fate.value !== "keep", dead:f.fate.value === "dead"}, CATCHES, PREFS.trip)) : ""; };
+  f.fate.onchange = () => { fateSet = true; notice(); }; f.spOther.oninput = f.qty.oninput = f.when.onchange = f.pl.onchange = notice;
+  f.sp.onchange = () => { $("#oth").hidden = f.sp.value !== "_"; notice(); };
   const askId = () => photo ? fishBox($("#fId"), {getPhoto:() => photo, pickLabel:"Toca el que coincida y relleno la especie.",
     coast:() => { const p = places[+f.pl.value]; return p ? (coastOf(p.lat,p.lon) === "caribe" ? "c" : "p") : null; },
-    onPick:x => { f.sp.value = x.key || "_"; if(!x.key) f.spOther.value = x.es; f.sp.onchange(); }}) : $("#fId").replaceChildren();
+    onPick:x => { const r = REG_EXTRA.find(r => r.re.test(x.es)); f.sp.value = r ? (r.n === x.es ? r.n : "_") : x.key || "_"; if(f.sp.value === "_") f.spOther.value = x.es; f.sp.onchange(); }}) : $("#fId").replaceChildren();
   if(!pre.photo) askId();
+  notice();
   f.photo.onchange = async () => { const x = f.photo.files[0]; if(!x) return; try{ photo = await shrink(x); $("#phP").innerHTML = `<img src="${photo}" alt="Foto elegida">`; askId(); }catch(err){ toast("No pude leer esa imagen"); } };
   f.onsubmit = async ev => {
     ev.preventDefault(); const b = $("button.solid",f); b.disabled = true; b.textContent = "Guardando…";
     let p = null; const v = f.pl.value;
     if(v === "gps"){ try{ const g = await locate(); p = {lat:g.lat, lon:g.lon, n:"Mi ubicación"}; }catch(err){ toast(err.message); b.disabled = false; b.textContent = "Guardar captura"; return; } }
     else if(v !== "no") p = places[+v];
-    const r = {id:e.id || "c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), sp:f.sp.value === "_" ? null : f.sp.value, spOther:f.sp.value === "_" ? f.spOther.value.trim() : null, len:+f.len.value||null, kg:+f.kg.value||null,
-      when:f.when.value.slice(0,16), lure:f.lure.value||null, place:p?p.n:null, lat:p?p.lat:null, lon:p?p.lon:null, photo, notes:f.notes.value.trim(), rel:f.rel.checked, cond:null};
+    const r = {id:e.id || "c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), ...who(), qty:clamp(Math.round(+f.qty.value)||1,1,99), len:+f.len.value||null, kg:+f.kg.value||null,
+      when:f.when.value.slice(0,16), lure:f.lure.value||null, place:p?p.n:null, lat:p?p.lat:null, lon:p?p.lon:null, photo, notes:f.notes.value.trim(), rel:f.fate.value !== "keep", dead:f.fate.value === "dead", cond:null};
     const same = c && c.when === r.when && c.lat === r.lat && c.lon === r.lon; r.cond = same ? c.cond : p ? await conditionsAt(p, r.when) : null;
     const ok = await DB.put("catches", r); await loadCatches(); dlg.close(); if(VIEW === "log") renderLog();
     toast(ok ? "Captura guardada" : "Guardada sólo hasta cerrar: el navegador bloquea el almacenamiento", VIEW !== "log" ? {label:"Ver bitácora", fn:() => go("log")} : null);
@@ -439,10 +449,10 @@ async function conditionsAt(p, when){
   try{ const [f] = await loadPoints([p]); const i = f ? Math.round((t-f.tide.t[0])/HOUR) : -1; if(i < 0 || i >= f.scores.length) return null; const s = f.scores[i];
     return {tide:+s.height.toFixed(2), rising:s.rising, wind:s.wind, wave:s.wave, score:Math.round(s.total)}; }catch(e){ return null; }
 }
+function toCSV(rows){ const q = v => { v = v == null ? "" : String(v); if(/^[=+\-@\t\r]/.test(v) && isNaN(v)) v = "'"+v; return `"${v.replace(/"/g,'""')}"`; }; return "\ufeff"+rows.map(r => r.map(q).join(",")).join("\r\n"); }
 function exportCSV(){
-  const q = v => { v = v == null ? "" : String(v); if(/^[=+\-@\t\r]/.test(v) && isNaN(v)) v = "'"+v; return `"${v.replace(/"/g,'""')}"`; };
-  const rows = [["Fecha","Especie","Largo cm","Peso kg","Señuelo","Lugar","Lat","Lon","Liberado","Marea m","Fase","Viento km/h","Olas m","Actividad","Luna","Notas"], ...CATCHES.map(c => [c.when.replace("T"," "),spName(c),c.len,c.kg,c.lure&&LURES[c.lure]?LURES[c.lure].n:"",c.place,c.lat,c.lon,c.rel?"Sí":"No",c.cond?c.cond.tide:"",c.cond?(c.cond.rising?"Subiendo":"Bajando"):"",c.cond?c.cond.wind:"",c.cond?c.cond.wave:"",c.cond?c.cond.score:"",moonInfo(parseLocal(c.when)).name,c.notes])];
-  download("bitacora-marea-pa.csv","text/csv;charset=utf-8","\ufeff"+rows.map(r => r.map(q).join(",")).join("\r\n"));
+  const rows = [["Fecha","Especie","Cantidad","Largo cm","Peso kg","Señuelo","Lugar","Lat","Lon","Destino","Marea m","Fase","Viento km/h","Olas m","Actividad","Luna","Notas"], ...CATCHES.map(c => [c.when.replace("T"," "),spName(c),qtyOf(c),c.len,c.kg,c.lure&&LURES[c.lure]?LURES[c.lure].n:"",c.place,c.lat,c.lon,fateOf(c),c.cond?c.cond.tide:"",c.cond?(c.cond.rising?"Subiendo":"Bajando"):"",c.cond?c.cond.wind:"",c.cond?c.cond.wave:"",c.cond?c.cond.score:"",moonInfo(parseLocal(c.when)).name,c.notes])];
+  download("bitacora-marea-pa.csv","text/csv;charset=utf-8",toCSV(rows));
 }
 
 /* ============================================================
@@ -455,7 +465,7 @@ const CHECK = [["Seguridad",["Chalecos para todos","Alguien en tierra sabe dónd
 function renderGuide(){
   const el = $("#v-guide"), done = LS.get("check", {});
   const body = GT === "especies" ? `<div class="seg" role="group" aria-label="Vertiente">${[["todo","Todas"],["pac","Pacífico"],["car","Caribe"],["cut","Cortan línea"]].map(([k,n]) => `<button data-gc="${k}" aria-pressed="${k===GC}">${n}</button>`).join("")}</div>
-      <div class="sp-grid">${Object.entries(SPECIES).filter(([,s]) => GC === "todo" || (GC === "cut" ? s.toothy : s.coast === GC || s.coast === "ambas")).map(([k,s]) => `<button data-sp="${k}">${fishSVG(s.fig)}<b>${esc(s.n)}</b><small>${esc(LEADER_TIERS[s.tier].n)}</small></button>`).join("")}</div>`
+      <div class="sp-grid">${Object.entries(SPECIES).filter(([,s]) => GC === "todo" || (GC === "cut" ? s.toothy : s.coast === GC || s.coast === "ambas")).map(([k,s]) => `<button data-sp="${k}">${(r => r ? `<em class="cut">${r.keep ? "Máx. 1" : "Liberar"}</em>` : "")(ruleFor({sp:k}))}${fishSVG(s.fig)}<b>${esc(s.n)}</b><small>${esc(LEADER_TIERS[s.tier].n)}</small></button>`).join("")}</div>`
     : GT === "senuelos" ? `<div class="cards two">${Object.values(LURES).map(l => lureCard(l)).join("")}</div>`
     : `<div class="chk">${CHECK.map(([h,l],i) => `<section><h2>${h}</h2>${l.map((t,j) => `<label class="ck"><input type="checkbox" data-ck="${i}.${j}" ${done[i+"."+j]?"checked":""}><span>${t}</span></label>`).join("")}</section>`).join("")}</div><div class="fa"><button class="btn" data-ckr>${icon("undo")} Empezar de cero</button></div>`;
   el.innerHTML = `<div class="wrap"><header class="vh"><h1>Guía</h1><p>Lo que hay en estas aguas, cómo moverle el señuelo y qué revisar antes de zarpar.</p>${FISHID.ok ? `<button class="btn solid" data-ident>${icon("scan")} Identificar un pez por foto</button>` : ""}</header>
@@ -475,6 +485,7 @@ function renderMore(){
   $("#v-more").innerHTML = `<div class="wrap narrow"><header class="vh"><h1>Perfil</h1></header>
   <section class="set docs" id="docs"></section>
   <section class="set"><h2>Unidades</h2><div><span>Viento</span>${seg("wind",[["kmh","km/h"],["kn","Nudos"],["mph","mph"]])}</div><div><span>Alturas</span>${seg("height",[["m","Metros"],["ft","Pies"]])}</div><div><span>Temperatura</span>${seg("temp",[["c","°C"],["f","°F"]])}</div>
+    <div><span>Tipo de salida</span>${seg("trip",[["dep","Deportiva"],["tur","Turística"]])}</div>
     <div><label for="boat">Velocidad de tu embarcación</label><span class="num"><input id="boat" type="number" min="1" max="60" value="${PREFS.boat}"> nudos</span></div></section>
   ${installEv ? `<section class="set"><h2>Instalar</h2><p>Ponla en tu pantalla de inicio y consulta el último pronóstico aunque no tengas señal.</p><button class="btn solid" id="inst">${icon("download")} Instalar Marea PA</button></section>` : ""}
   <section class="set"><h2>Tus datos</h2><p>Spots, capturas y fotos viven sólo en este dispositivo. La copia no incluye tus documentos. Haz una copia antes de cambiar de teléfono o borrar datos del navegador.</p><div class="fa"><button class="btn" id="bk">${icon("download")} Descargar copia</button><label class="btn">${icon("upload")} Restaurar copia<input type="file" id="rs" accept="application/json,.json" hidden></label></div></section>
@@ -496,7 +507,7 @@ async function restore(file){
     for(const s of j.spots||[]){ const lat = num(s.lat), lon = num(s.lon); if(lat == null || lon == null || savedIndex(lat,lon) >= 0) continue; savedSpots.push({n:str(s.n,60)||"Spot", lat, lon}); ns++; }
     for(const c of j.catches||[]){ if(!c.id || !/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(c.when)) continue; const k = c.cond;
       await DB.put("catches", {id:str(c.id,40), sp:Object.hasOwn(SPECIES,c.sp)?c.sp:null, spOther:str(c.spOther,60), len:num(c.len), kg:num(c.kg), when:c.when.slice(0,16), lure:Object.hasOwn(LURES,c.lure)?c.lure:null, place:str(c.place,60), lat:num(c.lat), lon:num(c.lon),
-        photo:/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(c.photo||"")?c.photo:null, notes:str(c.notes,600), rel:!!c.rel, cond:k&&num(k.tide)!=null?{tide:num(k.tide), rising:!!k.rising, wind:num(k.wind), wave:num(k.wave), score:num(k.score)}:null}); nc++; }
+        photo:/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(c.photo||"")?c.photo:null, notes:str(c.notes,600), qty:clamp(Math.round(num(c.qty))||1,1,99), rel:!!c.rel, dead:!!(c.rel&&c.dead), cond:k&&num(k.tide)!=null?{tide:num(k.tide), rising:!!k.rising, wind:num(k.wind), wave:num(k.wave), score:num(k.score)}:null}); nc++; }
     persistSaved(); await loadCatches(); drawSpots(selectPoint); toast(`Copia restaurada. Spots nuevos: ${ns}. Capturas: ${nc}.`);
   }catch(e){ toast("Ese archivo no es una copia de Marea PA"); }
 }

@@ -34,7 +34,7 @@ function fishBox(box, {getPhoto, coast, onPick, pickLabel}){
       const top = r.list[0], sure = top.p >= .7;
       box.innerHTML = !r.fish ? `<div class="idr"><b>No reconozco un pez aquí</b><p class="mini">Prueba con una foto de lado, con el pez entero y buena luz.</p><button type="button" class="btn" data-idgo>${icon("undo")} Analizar de nuevo</button></div>`
         : `<div class="idr"><b>${sure ? "Parece "+esc(top.es)+"." : top.p >= .45 ? "Podría ser uno de estos." : "No estoy seguro. Compara con estos."}</b>
-          <div class="idl">${r.list.filter((x,i) => i === 0 || x.p >= .04).map((x,i) => { const [c,l] = fishSure(x.p); return `<button type="button" data-idk="${i}"><span class="idf">${x.key ? fishSVG(SPECIES[x.key].fig) : icon("fish")}</span><span><b>${esc(x.es)}</b><small><i>${esc(x.sci)}</i></small></span><em class="${c}">${l}</em></button>`; }).join("")}</div>
+          <div class="idl">${r.list.filter((x,i) => i === 0 || x.p >= .04).map((x,i) => { const [c,l] = fishSure(x.p); return `<button type="button" data-idk="${i}"><span class="idf">${x.key ? fishSVG(SPECIES[x.key].fig) : icon("fish")}</span><span><b>${esc(x.es)}</b><small><i>${esc(x.sci)}</i></small>${(r => r ? `<small class="law">${r.keep ? "Máximo 1 por bote y día" : "Liberación obligatoria"}</small>` : "")(REG_EXTRA.find(r => r.re.test(x.es)) || ruleFor({sp:x.key, spOther:x.es}))}</span><em class="${c}">${l}</em></button>`; }).join("")}</div>
           <p class="mini">${esc(pickLabel)} Se equivoca, sobre todo entre especies parecidas: no decidas con esto si un pez se puede comer o conservar.</p></div>`;
       const again = $("[data-idgo]", box); if(again) again.onclick = run;
       $$("[data-idk]", box).forEach(q => q.onclick = () => { $$("[data-idk]", box).forEach(z => z.setAttribute("aria-pressed", z === q)); onPick(r.list[+q.dataset.idk]); });
@@ -50,7 +50,7 @@ function identifyDlg(){
   if(F && F.region.coast === "caribe") $("#idC").value = "c";
   const box = $("#idBox"), draw = () => { pick = null; $("#idA").innerHTML = ""; if(photo) fishBox(box, {getPhoto:() => photo, coast:() => $("#idC").value || null, pickLabel:"Toca el que coincida.", onPick:x => {
     pick = x; $("#idA").innerHTML = `${x.key ? `<button class="btn" id="idS">Ver su ficha</button>` : ""}<button class="btn solid" id="idN">${icon("plus")} Anotar captura</button>`;
-    if(x.key) $("#idS").onclick = () => speciesDlg(x.key); $("#idN").onclick = () => catchForm(null, x.key, {photo, other:x.key ? null : x.es}); }}); };
+    if(x.key) $("#idS").onclick = () => speciesDlg(x.key); const own = x.key && !REG_EXTRA.some(r => r.re.test(x.es)); $("#idN").onclick = () => catchForm(null, own ? x.key : null, {photo, other:own ? null : x.es}); }}); };
   $("#idC").onchange = draw;
   $("#idF").onchange = async e => { const f = e.target.files[0]; if(!f) return; try{ photo = await shrink(f); $("#idP").innerHTML = `<img src="${photo}" alt="Foto elegida">`; draw(); }catch(err){ toast("No pude leer esa imagen"); } };
 }
