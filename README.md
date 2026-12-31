@@ -10,6 +10,7 @@ Planificador de pesca costera para Panamá. Toca un punto del mar y te dice cuá
 - **Tabla de mareas** de cualquier mes, calculada en el teléfono y sin internet.
 - **Identificar un pez por foto**: 84 especies, en el propio teléfono; la foto no se envía.
 - **Mis documentos**: carné de pesca, cédula, carné de residente o pasaporte, cifrados en el teléfono con PIN y disponibles sin señal. Avisa antes del vencimiento.
+- **Cuenta opcional**: copia spots, capturas y fotos entre teléfonos. Sin cuenta, la app funciona igual.
 - **Límites y reporte**: avisa de las especies de liberación obligatoria y del máximo por bote y día, y prepara un reporte de capturas en PDF o CSV.
 - **Comparar spots**: tus lugares y los clásicos, ordenados por su mejor tramo de cada día.
 - **Bitácora**: capturas con foto que registran solas la marea, el viento y la luna; patrones y exportación CSV.
@@ -29,6 +30,7 @@ Sitio estático, sin compilación ni dependencias que instalar. GitHub Pages lo 
 | `js/store.js` | Ajustes, spots, capturas, caché y red. Interruptor `OPEN_METEO` |
 | `js/fishid.js`, `js/fishid.worker.js` | Identificador de peces |
 | `js/docs.js` | Cartera de documentos cifrada |
+| `js/account.js` | Cuenta y sincronización con Supabase |
 | `js/rules.js` | Reglas de captura y reporte |
 | `data/` | Costa, constantes de marea, poblados y clasificador de peces |
 | `tools/noaa.py` | Genera el pronóstico propio desde los modelos abiertos de NOAA |
@@ -56,6 +58,16 @@ Medido con 1067 fotos de 2025 y 2026 que no se usaron en el ajuste, sabiendo la 
 Las fotos y los números se cifran con AES-GCM. La llave es aleatoria y se guarda envuelta con otra derivada del PIN (PBKDF2, 600 000 vueltas). Nada se envía a un servidor ni entra en la copia de seguridad. Quedan sin cifrar sólo el tipo de documento y la fecha de vencimiento, para poder avisar.
 
 Límites: un PIN numérico protege frente a quien toma el teléfono, no frente a un análisis forense del dispositivo. Si se olvida, los documentos no se recuperan. Todas las páginas de `cristian-rj.github.io` comparten almacenamiento en el navegador; un dominio propio separaría la app del resto.
+
+## Cuenta y nube
+
+Proyecto de Supabase `marea-pa`. La estructura de la base de datos está en `supabase/migrations/` y la función que borra una cuenta en `supabase/functions/borrar-cuenta/`.
+
+- La clave de `js/account.js` es pública a propósito: cada usuario sólo llega a sus filas y a su carpeta de fotos por las reglas de la base de datos (RLS). La clave secreta nunca va en este repositorio.
+- Se sincroniza por diferencias. Si dos teléfonos cambian lo mismo, gana la edición más reciente; los borrados también viajan.
+- Los documentos de identidad no se suben nunca.
+- Para abrir el registro hay que configurar en el panel de Supabase la dirección del sitio (URL Configuration) y un servicio de correo propio (SMTP). El correo de prueba sólo escribe a los miembros del equipo. El botón de Google aparece solo cuando se activa ese proveedor.
+- En el plan gratuito, Supabase pausa el proyecto tras una semana con poca actividad. La app sigue funcionando sin sincronizar hasta que se reactive.
 
 ## Reglas de pesca
 

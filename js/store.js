@@ -61,7 +61,7 @@ async function loadSaved(){
 }
 const sameSpot = (a, lat, lon) => Math.abs(a.lat-lat) < .002 && Math.abs(a.lon-lon) < .002;
 const savedIndex = (lat, lon) => savedSpots.findIndex(s => sameSpot(s, lat, lon));
-const persistSaved = () => LS.set("spots", savedSpots);
+const persistSaved = () => { const ok = LS.set("spots", savedSpots); syncSoon(); return ok; };
 
 /* ---------- Red ---------- */
 class NetError extends Error { constructor(kind, msg){ super(msg); this.kind = kind; } }

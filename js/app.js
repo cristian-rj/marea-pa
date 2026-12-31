@@ -144,12 +144,12 @@ function setTab(t){ TAB = t; renderTab(); const y = $(".ph", panel).offsetHeight
 
 function toggleSave(){
   const i = savedIndex(F.lat,F.lon);
-  if(i >= 0){ const [old] = savedSpots.splice(i,1); persistSaved(); toast("Spot eliminado", {label:"Deshacer", fn:() => { savedSpots.splice(i,0,old); persistSaved(); afterSpots(); }}); afterSpots(); return; }
+  if(i >= 0){ const [old] = savedSpots.splice(i,1); persistSaved(); toast("Spot eliminado", {label:"Deshacer", fn:() => { savedSpots.splice(i,0,{...old, u:Date.now()}); persistSaved(); afterSpots(); }}); afterSpots(); return; }
   if(F.name && F.name !== "Mi ubicación"){ addSpot(F.name); return; }
   openDlg("Guardar spot", `<form method="dialog" id="fS"><label class="f">Nombre<input name="n" required maxlength="60" placeholder="Ej. La piedra de afuera" autofocus></label><div class="fa"><button class="btn solid">Guardar spot</button></div></form>`, "sm");
   $("#fS").onsubmit = e => { const n = e.target.n.value.trim(); if(n){ F.name = n; addSpot(n); } };
 }
-function addSpot(n){ savedSpots.unshift({n, lat:F.lat, lon:F.lon}); const ok = persistSaved(); afterSpots(); toast(ok ? "Spot guardado" : "Guardado sólo hasta cerrar: el navegador bloquea el almacenamiento"); }
+function addSpot(n){ savedSpots.unshift({n, lat:F.lat, lon:F.lon, u:Date.now()}); const ok = persistSaved(); afterSpots(); toast(ok ? "Spot guardado" : "Guardado sólo hasta cerrar: el navegador bloquea el almacenamiento"); }
 function afterSpots(){ drawSpots(selectPoint); if(F) renderPanel(); if(VIEW === "spots") renderCompare(); }
 
 /* ---------- Veredicto ---------- */
@@ -354,7 +354,7 @@ $("#v-spots").addEventListener("click", e => { const t = e.target.closest("[data
    Bitácora
    ============================================================ */
 const spName = c => c.sp && SPECIES[c.sp] ? SPECIES[c.sp].n : (c.spOther || "Otra especie");
-async function loadCatches(){ CATCHES = (await DB.all("catches")).sort((a,b) => b.when < a.when ? -1 : 1); drawCatches(CATCHES.map(c => ({...c, spName:spName(c)})), catchDlg); }
+async function loadCatches(){ CATCHES = (await DB.all("catches")).sort((a,b) => b.when < a.when ? -1 : 1); syncSoon(); drawCatches(CATCHES.map(c => ({...c, spName:spName(c)})), catchDlg); }
 const fmtWhen = iso => { const d = parseLocal(iso); return `${DOW[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]} ${d.getFullYear()}, ${hhmm(d)}`; };
 const sizeOf = c => [c.len && c.len+" cm", c.kg && c.kg+" kg"].filter(Boolean).join(", ");
 function tally(fn){ const m = new Map(); for(const c of CATCHES){ const k = fn(c); if(k) m.set(k,(m.get(k)||0)+1); } return [...m].sort((a,b) => b[1]-a[1]); }
@@ -381,7 +381,7 @@ function catchDlg(id){
     <div class="fa">${Number.isFinite(c.lat)?`<button class="btn" id="cSee">${icon("map")} Ver el punto</button>`:""}<button class="btn" id="cEd">${icon("edit")} Editar</button><button class="btn danger" id="cDel">${icon("trash")} Eliminar</button></div>`);
   if($("#cSee")) $("#cSee").onclick = () => { dlg.close(); selectPoint(c.lat,c.lon,c.place||null,{open:true}); };
   $("#cEd").onclick = () => catchForm(c);
-  $("#cDel").onclick = async () => { dlg.close(); await DB.del("catches",c.id); await loadCatches(); if(VIEW==="log") renderLog(); toast("Captura eliminada", {label:"Deshacer", fn:async () => { await DB.put("catches",c); await loadCatches(); if(VIEW==="log") renderLog(); }}); };
+  $("#cDel").onclick = async () => { dlg.close(); await DB.del("catches",c.id); await loadCatches(); if(VIEW==="log") renderLog(); toast("Captura eliminada", {label:"Deshacer", fn:async () => { await DB.put("catches",{...c, u:Date.now()}); await loadCatches(); if(VIEW==="log") renderLog(); }}); };
 }
 /* ---------- Tabla de mareas: cualquier mes, sin internet ---------- */
 function tidesDlg(off = 0){
@@ -438,7 +438,7 @@ function catchForm(c, spKey, pre = {}){
     if(v === "gps"){ try{ const g = await locate(); p = {lat:g.lat, lon:g.lon, n:"Mi ubicación"}; }catch(err){ toast(err.message); b.disabled = false; b.textContent = "Guardar captura"; return; } }
     else if(v !== "no") p = places[+v];
     const r = {id:e.id || "c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), ...who(), qty:clamp(Math.round(+f.qty.value)||1,1,99), len:+f.len.value||null, kg:+f.kg.value||null,
-      when:f.when.value.slice(0,16), lure:f.lure.value||null, place:p?p.n:null, lat:p?p.lat:null, lon:p?p.lon:null, photo, notes:f.notes.value.trim(), rel:f.fate.value !== "keep", dead:f.fate.value === "dead", cond:null};
+      when:f.when.value.slice(0,16), lure:f.lure.value||null, place:p?p.n:null, lat:p?p.lat:null, lon:p?p.lon:null, photo, notes:f.notes.value.trim(), rel:f.fate.value !== "keep", dead:f.fate.value === "dead", cond:null, u:Date.now(), ph:photo === (e.photo||null) ? e.ph||null : null};
     const same = c && c.when === r.when && c.lat === r.lat && c.lon === r.lon; r.cond = same ? c.cond : p ? await conditionsAt(p, r.when) : null;
     const ok = await DB.put("catches", r); await loadCatches(); dlg.close(); if(VIEW === "log") renderLog();
     toast(ok ? "Captura guardada" : "Guardada sólo hasta cerrar: el navegador bloquea el almacenamiento", VIEW !== "log" ? {label:"Ver bitácora", fn:() => go("log")} : null);
@@ -484,15 +484,16 @@ function renderMore(){
   const seg = (k, o) => `<div class="seg" role="group">${o.map(([v,n]) => `<button data-pref="${k}" data-v="${v}" aria-pressed="${PREFS[k]===v}">${n}</button>`).join("")}</div>`;
   $("#v-more").innerHTML = `<div class="wrap narrow"><header class="vh"><h1>Perfil</h1></header>
   <section class="set docs" id="docs"></section>
+  <section class="set" id="cuenta"></section>
   <section class="set"><h2>Unidades</h2><div><span>Viento</span>${seg("wind",[["kmh","km/h"],["kn","Nudos"],["mph","mph"]])}</div><div><span>Alturas</span>${seg("height",[["m","Metros"],["ft","Pies"]])}</div><div><span>Temperatura</span>${seg("temp",[["c","°C"],["f","°F"]])}</div>
     <div><span>Tipo de salida</span>${seg("trip",[["dep","Deportiva"],["tur","Turística"]])}</div>
     <div><label for="boat">Velocidad de tu embarcación</label><span class="num"><input id="boat" type="number" min="1" max="60" value="${PREFS.boat}"> nudos</span></div></section>
   ${installEv ? `<section class="set"><h2>Instalar</h2><p>Ponla en tu pantalla de inicio y consulta el último pronóstico aunque no tengas señal.</p><button class="btn solid" id="inst">${icon("download")} Instalar Marea PA</button></section>` : ""}
-  <section class="set"><h2>Tus datos</h2><p>Spots, capturas y fotos viven sólo en este dispositivo. La copia no incluye tus documentos. Haz una copia antes de cambiar de teléfono o borrar datos del navegador.</p><div class="fa"><button class="btn" id="bk">${icon("download")} Descargar copia</button><label class="btn">${icon("upload")} Restaurar copia<input type="file" id="rs" accept="application/json,.json" hidden></label></div></section>
+  <section class="set"><h2>Tus datos</h2><p id="datosTx"></p><div class="fa"><button class="btn" id="bk">${icon("download")} Descargar copia</button><label class="btn">${icon("upload")} Restaurar copia<input type="file" id="rs" accept="application/json,.json" hidden></label></div></section>
   <section class="set"><h2>Cómo leer el pronóstico</h2><p>El puntaje de 0 a 100 combina movimiento de agua, luz, amplitud, luna, período solunar y clima. Es una guía basada en reglas, no una garantía de picada. Si el viento, la ola o una tormenta hacen peligroso salir, el puntaje se limita a 30.</p>
     <p>La marea se calcula en tu teléfono con las constantes de las estaciones de Panamá, sobre el nivel medio del mar. En esteros y bahías cerradas puede desviarse. Viento, lluvia y olas vienen de un modelo de unos 25 km: no ve brisas ni chubascos muy locales. <b>Contrasta con la tabla oficial y no lo uses para navegar.</b></p></section>
   <section class="set"><h2>Fuentes</h2><p>Viento, lluvia, olas y agua: modelos GFS y GFS-Wave de <a href="https://www.noaa.gov" target="_blank" rel="noopener">NOAA</a>${NOAA.D ? `, corrida del ${fmtIso(utcToPA(NOAA.D.run)).replace("T"," a las ")}` : ""}. ${OPEN_METEO ? `Corriente y respaldo: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. ` : ""}Marea: constantes de NOAA CO-OPS y <a href="https://doi.org/10.17882/109129" target="_blank" rel="noopener">TICON-4</a> (CC BY 4.0), motor <a href="https://openwaters.io/tides/slackwater/" target="_blank" rel="noopener">Slackwater</a>. Identificador: <a href="https://huggingface.co/imageomics/bioclip" target="_blank" rel="noopener">BioCLIP</a>, ajustado con fotos abiertas de iNaturalist. Poblados: <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0). Mapas: OpenStreetMap, Esri y OpenSeaMap. Costa: Natural Earth. Iconos: Lucide.</p></section></div>`;
-  renderDocs();
+  renderDocs(); renderAccount();
   $("#boat").onchange = e => { PREFS.boat = clamp(+e.target.value||15,1,60); e.target.value = PREFS.boat; savePrefs(); renderMeasureBox(); };
   $("#bk").onclick = () => download("marea-pa-copia.json","application/json",JSON.stringify({app:"marea-pa", v:1, spots:savedSpots, catches:CATCHES}));
   $("#rs").onchange = e => restore(e.target.files[0]);
@@ -502,12 +503,9 @@ $("#v-more").addEventListener("click", e => { const t = e.target.closest("[data-
 async function restore(file){
   try{
     const j = JSON.parse(await file.text()); if(j.app !== "marea-pa") throw 0;
-    const num = v => v == null || v === "" || !Number.isFinite(+v) ? null : +v, str = (v,n) => v == null ? null : String(v).slice(0,n);
-    let ns = 0, nc = 0;
-    for(const s of j.spots||[]){ const lat = num(s.lat), lon = num(s.lon); if(lat == null || lon == null || savedIndex(lat,lon) >= 0) continue; savedSpots.push({n:str(s.n,60)||"Spot", lat, lon}); ns++; }
-    for(const c of j.catches||[]){ if(!c.id || !/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(c.when)) continue; const k = c.cond;
-      await DB.put("catches", {id:str(c.id,40), sp:Object.hasOwn(SPECIES,c.sp)?c.sp:null, spOther:str(c.spOther,60), len:num(c.len), kg:num(c.kg), when:c.when.slice(0,16), lure:Object.hasOwn(LURES,c.lure)?c.lure:null, place:str(c.place,60), lat:num(c.lat), lon:num(c.lon),
-        photo:/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(c.photo||"")?c.photo:null, notes:str(c.notes,600), qty:clamp(Math.round(num(c.qty))||1,1,99), rel:!!c.rel, dead:!!(c.rel&&c.dead), cond:k&&num(k.tide)!=null?{tide:num(k.tide), rising:!!k.rising, wind:num(k.wind), wave:num(k.wave), score:num(k.score)}:null}); nc++; }
+    let ns = 0, nc = 0; const have = new Set(CATCHES.map(c => c.id));
+    for(const x of j.spots||[]){ const s = cleanSpot(x); if(!s || savedIndex(s.lat,s.lon) >= 0) continue; savedSpots.push({...s, u:Date.now()}); ns++; }
+    for(const x of j.catches||[]){ const c = cleanCatch(x); if(!c) continue; await DB.put("catches", {...c, u:have.has(c.id) ? c.u : Date.now(), ph:c.photo ? null : c.ph}); nc++; }
     persistSaved(); await loadCatches(); drawSpots(selectPoint); toast(`Copia restaurada. Spots nuevos: ${ns}. Capturas: ${nc}.`);
   }catch(e){ toast("Ese archivo no es una copia de Marea PA"); }
 }
@@ -599,5 +597,6 @@ document.addEventListener("visibilitychange", () => { if(!document.hidden && F &
 (async () => {
   await loadSaved(); go("map"); setSnap("mid"); initMap(selectPoint); drawSpots(selectPoint); loadCatches(); pruneCache(); vaultScan().then(() => { if(VIEW === "more") renderDocs(); });
   if(!fromHash()){ frameCountry(); renderHome(); }
+  accountStart();
   if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

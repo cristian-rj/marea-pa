@@ -106,7 +106,7 @@ document.addEventListener("click", e => {
 });
 function pinDlg(change){
   const inp = (n,l,h="") => `<label class="f">${l}<input name="${n}" type="password" inputmode="numeric" autocomplete="off" minlength="6" maxlength="12" required>${h}</label>`;
-  openDlg(change ? "Cambiar PIN" : "Crea tu PIN", `<form id="fNp">${change ? inp("old","PIN actual") : `<p class="lead">De 6 a 12 números. Evita fechas y secuencias. No usamos servidor: si lo olvidas, nadie puede recuperarlo.</p>`}
+  openDlg(change ? "Cambiar PIN" : "Crea tu PIN", `<form id="fNp">${change ? inp("old","PIN actual") : `<p class="lead">De 6 a 12 números. Evita fechas y secuencias. No se guarda en ningún servidor: si lo olvidas, nadie puede recuperarlo.</p>`}
     ${inp("a","PIN nuevo")}${inp("b","Repite el PIN")}<p class="pin-e" role="alert"></p><div class="fa"><button class="btn solid">${change ? "Cambiar PIN" : "Crear PIN"}</button></div></form>`, "sm");
   const f = $("#fNp"); f.onsubmit = async ev => {
     ev.preventDefault(); const a = f.a.value.trim(), say = m => $(".pin-e",f).textContent = m; say("");
